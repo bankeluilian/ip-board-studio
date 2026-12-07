@@ -22,12 +22,13 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={250}>
-      <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#f6f5f2] text-[#1f2124]">
+      <div className="flex h-dvh w-screen flex-col overflow-hidden bg-[var(--surface-page)] text-[var(--text-primary)]">
         <TopNav onOpenNewProject={() => setNewProjectOpen(true)} />
 
-        <main className="min-h-0 flex-1 overflow-hidden">
+        {/* pb-14 clears the fixed mobile tab bar; md:pb-0 once it disappears. */}
+        <main className="min-h-0 flex-1 overflow-hidden pb-14 md:pb-0">
           {!initialized ? (
-            <div className="flex h-full items-center justify-center text-xs text-[#6e7178]">
+            <div className="flex h-full items-center justify-center text-[13px] text-[var(--text-muted)]">
               正在初始化本地工作区与 IndexedDB 存储...
             </div>
           ) : (

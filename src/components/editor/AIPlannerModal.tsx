@@ -173,20 +173,20 @@ export function AIPlannerModal({ open, onOpenChange }: AIPlannerModalProps) {
 
         {plan && (
           <div className="mt-3 space-y-3">
-            <div className="rounded-[6px] border border-[#e8e6de] bg-[#fbfaf7] p-2.5 text-xs text-[#252923]">
+            <div className="rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-2.5 text-xs text-[var(--text-primary)]">
               <div className="flex items-center justify-between gap-2">
                 <p className="font-semibold">
                   拟定角色：{plan.characterName}（{plan.englishName}）
                 </p>
-                <span className="text-[10px] text-[#77796e]">{plan.providerLabel}</span>
+                <span className="text-[12px] text-[var(--text-muted)]">{plan.providerLabel}</span>
               </div>
-              <p className="mt-1 text-[#5a5f56]">{plan.positioningSummary}</p>
+              <p className="mt-1 text-[var(--text-secondary)]">{plan.positioningSummary}</p>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-[#77796e]">推荐色系：</span>
+                <span className="text-[12px] text-[var(--text-muted)]">推荐色系：</span>
                 {plan.suggestedPalette.map((item) => (
                   <span
                     key={item.hex}
-                    className="inline-flex items-center gap-1 rounded border border-[#e1dfd5] bg-[#fffefa] px-1.5 py-0.5 text-[10px] font-mono"
+                    className="inline-flex items-center gap-1 rounded border border-[var(--border-default)] bg-[var(--surface-raised)] px-1.5 py-0.5 text-[12px] font-mono"
                   >
                     <span
                       className="h-2.5 w-2.5 rounded-xs"
@@ -207,28 +207,28 @@ export function AIPlannerModal({ open, onOpenChange }: AIPlannerModalProps) {
                     onClick={() => toggleDef(item.definitionId)}
                     className={`flex cursor-pointer items-center justify-between gap-2 rounded-[6px] border p-2 transition-colors ${
                       checked
-                        ? 'border-[#c85f34] bg-[#f5eae3]/45'
-                        : 'border-[#e8e6de] bg-[#fffefa] hover:bg-[#fbfaf7]'
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]/45'
+                        : 'border-[var(--border-default)] bg-[var(--surface-raised)] hover:bg-[var(--surface-panel)]'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-medium text-[#252923]">
+                        <span className="text-xs font-medium text-[var(--text-primary)]">
                           {item.name}
                         </span>
                         {item.boardRole && (
                           <Badge variant="outline">{item.boardRole}</Badge>
                         )}
                       </div>
-                      <p className="mt-0.5 text-[11px] text-[#6d7169]">
+                      <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
                         {item.reason}
                       </p>
                     </div>
                     <div
                       className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
                         checked
-                          ? 'border-[#c85f34] bg-[#c85f34] text-white'
-                          : 'border-[#cfccc3] bg-white'
+                          ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                          : 'border-[var(--border-strong)] bg-white'
                       }`}
                     >
                       {checked && <Check className="h-3 w-3" />}
@@ -238,8 +238,8 @@ export function AIPlannerModal({ open, onOpenChange }: AIPlannerModalProps) {
               })}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e8e6de] pt-3">
-              <span className="text-[11px] text-[#77796e]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-default)] pt-3">
+              <span className="text-[12px] text-[var(--text-muted)]">
                 已勾选 {selectedDefIds.size} 个模块（添加后自动改写为主题文案）
               </span>
               <div className="flex flex-wrap gap-2">

@@ -62,15 +62,15 @@ function DraggableAssetCard({
       ref={setNodeRef}
       className={`group rounded-[6px] border p-2 transition-colors ${
         isMaster
-          ? 'border-[#c85f34] bg-[#f5eae3]/45'
-          : 'border-[#e8e6de] bg-[#fffefa] hover:border-[#c88165]'
+          ? 'border-[var(--accent)] bg-[var(--accent-soft)]/45'
+          : 'border-[var(--border-default)] bg-[var(--surface-raised)] hover:border-[var(--accent-border)]'
       } ${isDragging ? 'opacity-45' : ''}`}
     >
       <div className="flex items-start gap-2">
         <div
           {...listeners}
           {...attributes}
-          className="h-12 w-12 shrink-0 cursor-grab overflow-hidden rounded-[4px] border border-[#e1dfd5] bg-[#f4f2ed] active:cursor-grabbing"
+          className="h-12 w-12 shrink-0 cursor-grab overflow-hidden rounded-[4px] border border-[var(--border-default)] bg-[var(--surface-sunken)] active:cursor-grabbing"
           title="拖拽此素材到画布或指定图片槽"
         >
           <img
@@ -82,24 +82,24 @@ function DraggableAssetCard({
 
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center justify-between gap-1">
-            <span className="truncate text-[11px] font-semibold text-[#252923]">
+            <span className="truncate text-[12px] font-semibold text-[var(--text-primary)]">
               {asset.name}
             </span>
             {isMaster && (
-              <Badge variant="accent" className="shrink-0 text-[9px]">
+              <Badge variant="accent" className="shrink-0 text-[11px]">
                 <ShieldCheck className="h-2.5 w-2.5" />
                 锁定母版
               </Badge>
             )}
           </div>
-          <div className="text-[10px] text-[#77796e] studio-tabular">
+          <div className="text-[12px] text-[var(--text-muted)] studio-tabular">
             {asset.width} × {asset.height} px
           </div>
           <Select
             value={asset.category}
             onValueChange={(v) => onUpdateTag(asset.id, v as AssetCategory)}
           >
-            <SelectTrigger className="h-5 w-24 border-[#e1dfd5] bg-white px-1.5 text-[10px]">
+            <SelectTrigger className="h-5 w-24 border-[var(--border-default)] bg-white px-1.5 text-[12px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -113,7 +113,7 @@ function DraggableAssetCard({
         </div>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-1 border-t border-[#eeece5] pt-1.5">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-1 border-t border-[var(--surface-sunken)] pt-1.5">
         <div className="flex items-center gap-1">
           <Button
             type="button"
@@ -132,7 +132,7 @@ function DraggableAssetCard({
             title={isMaster ? '解除母版锁定' : '设为已锁定 IP 母版参考'}
           >
             {isMaster ? (
-              <Lock className="h-3 w-3 text-[#c85f34]" />
+              <Lock className="h-3 w-3 text-[var(--accent)]" />
             ) : (
               <Unlock className="h-3 w-3" />
             )}
@@ -146,7 +146,7 @@ function DraggableAssetCard({
               onClick={() => onExtractPalette(asset.id)}
               title="从母版图提取主辅配色并同步色板"
             >
-              <Palette className="h-3 w-3 text-[#c85f34]" />
+              <Palette className="h-3 w-3 text-[var(--accent)]" />
               提色
             </Button>
           )}
@@ -158,7 +158,7 @@ function DraggableAssetCard({
           onClick={() => onDelete(asset.id)}
           title="移除素材"
         >
-          <Trash2 className="h-3 w-3 text-[#a83427]" />
+          <Trash2 className="h-3 w-3 text-[var(--danger)]" />
         </Button>
       </div>
     </div>
@@ -258,13 +258,13 @@ export function AssetLibraryTab() {
         onChange={handleBatchUpload}
       />
 
-      <div className="shrink-0 space-y-2 border-b border-[#e8e6de] bg-[#fbfaf7] p-2.5">
+      <div className="shrink-0 space-y-2 border-b border-[var(--border-default)] bg-[var(--surface-panel)] p-2.5">
         <div className="flex items-center gap-1.5">
           <Select
             value={uploadTag}
             onValueChange={(v) => setUploadTag(v as AssetCategory)}
           >
-            <SelectTrigger className="h-7 w-24 bg-[#fffefa] text-[11px]">
+            <SelectTrigger className="h-7 w-24 bg-[var(--surface-raised)] text-[12px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -292,10 +292,10 @@ export function AssetLibraryTab() {
               key={t.id}
               type="button"
               onClick={() => setTagFilter(t.id)}
-              className={`rounded-[4px] border px-1.5 py-0.5 text-[10px] transition-colors cursor-pointer ${
+              className={`rounded-[4px] border px-1.5 py-0.5 text-[12px] transition-colors cursor-pointer ${
                 tagFilter === t.id
-                  ? 'border-[#c85f34] bg-[#f5eae3] font-medium text-[#a34c32]'
-                  : 'border-[#e8e6de] bg-[#fffefa] text-[#5a5f56] hover:bg-[#efede6]'
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-medium text-[var(--accent-text)]'
+                  : 'border-[var(--border-default)] bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)]'
               }`}
             >
               {t.label}
@@ -304,7 +304,7 @@ export function AssetLibraryTab() {
         </div>
 
         {paletteNotice && (
-          <div className="rounded-[4px] border border-[#4b6657]/30 bg-[#eaf4ef] px-2 py-1 text-[10px] text-[#2f664b]">
+          <div className="rounded-[4px] border border-[var(--success)]/30 bg-[var(--success-soft)] px-2 py-1 text-[12px] text-[var(--success)]">
             已从锁定母版提取主辅配色并同步至项目主题与标准色卡。
           </div>
         )}
@@ -313,7 +313,7 @@ export function AssetLibraryTab() {
       <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-2 p-2.5">
           {filtered.length === 0 ? (
-            <div className="rounded-[6px] border border-dashed border-[#d5d2c8] bg-[#fffefa] p-4 text-center text-[11px] text-[#77796e]">
+            <div className="rounded-[6px] border border-dashed border-[var(--border-strong)] bg-[var(--surface-raised)] p-4 text-center text-[12px] text-[var(--text-muted)]">
               当前分类暂无素材，请点击上方上传并可直接拖拽至画布或模块槽位。
             </div>
           ) : (

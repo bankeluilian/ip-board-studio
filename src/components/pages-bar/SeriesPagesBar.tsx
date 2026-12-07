@@ -13,7 +13,16 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Copy, Edit2, Layers2, Paintbrush, Plus, Trash2 } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Edit2,
+  Layers2,
+  Paintbrush,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -32,7 +41,7 @@ function BoardThumbnail({ board }: { board: Board }) {
   return (
     <span
       aria-hidden="true"
-      className="relative block h-full shrink-0 overflow-hidden border border-[#c7cbbd]"
+      className="relative block h-full shrink-0 overflow-hidden border border-[var(--border-strong)]"
       style={{
         aspectRatio: `${board.widthMm} / ${board.heightMm}`,
         background: board.backgroundColor,
@@ -43,7 +52,7 @@ function BoardThumbnail({ board }: { board: Board }) {
         .map((m) => (
           <i
             key={m.id}
-            className="absolute block overflow-hidden rounded-[1px] border"
+            className="absolute block overflow-hidden rounded-[4px] border"
             style={{
               width: `${(m.widthMm / board.widthMm) * 100}%`,
               height: `${(m.heightMm / board.heightMm) * 100}%`,
@@ -101,18 +110,18 @@ function SortableBoardCard({
       {...attributes}
       {...listeners}
       onClick={onSelect}
-      className={`group relative flex h-[46px] max-w-[198px] shrink-0 cursor-pointer items-center gap-2 rounded-[5px] border px-2 py-1 text-left transition-colors ${
+      className={`group relative flex h-[46px] max-w-[198px] shrink-0 cursor-pointer items-center gap-2 rounded-[6px] border px-2 py-1 text-left transition-colors ${
         isActive
-          ? 'border-[#c88165] bg-[#f6ebe3]'
-          : 'border-[#e8e5dc] bg-[#fffdfa] hover:border-[#c88165]'
+          ? 'border-[var(--accent-border)] bg-[var(--accent-soft)]'
+          : 'border-[var(--border-default)] bg-[var(--surface-raised)] hover:border-[var(--accent-border)]'
       }`}
     >
       <BoardThumbnail board={board} />
       <div className="min-w-0 flex-1 leading-tight">
-        <small className="block text-[9.5px] font-semibold tracking-wider text-[#786452]">
+        <small className="block text-[11px] font-semibold tracking-wider text-[var(--text-muted)]">
           PAGE {String(index + 1).padStart(2, '0')}
         </small>
-        <strong className="block truncate text-[11.5px] font-semibold text-[#252923]">
+        <strong className="block truncate text-[11.5px] font-semibold text-[var(--text-primary)]">
           {board.title}
         </strong>
       </div>
@@ -125,7 +134,7 @@ function SortableBoardCard({
         <button
           type="button"
           onClick={onRename}
-          className="rounded p-0.5 text-[#5a5f56] hover:bg-black/5"
+          className="rounded p-0.5 text-[var(--text-secondary)] hover:bg-black/5"
           title="重命名展板"
         >
           <Edit2 className="h-2.5 w-2.5" />
@@ -133,7 +142,7 @@ function SortableBoardCard({
         <button
           type="button"
           onClick={onDuplicate}
-          className="rounded p-0.5 text-[#5a5f56] hover:bg-black/5"
+          className="rounded p-0.5 text-[var(--text-secondary)] hover:bg-black/5"
           title="复制展板"
         >
           <Copy className="h-2.5 w-2.5" />
@@ -142,7 +151,7 @@ function SortableBoardCard({
           <button
             type="button"
             onClick={onDelete}
-            className="rounded p-0.5 text-[#a83427] hover:bg-black/5"
+            className="rounded p-0.5 text-[var(--danger)] hover:bg-black/5"
             title="删除展板"
           >
             <Trash2 className="h-2.5 w-2.5" />
@@ -156,9 +165,16 @@ function SortableBoardCard({
 interface SeriesPagesBarProps {
   boards: Board[];
   activeBoardId: string;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
 }
 
-export function SeriesPagesBar({ boards, activeBoardId }: SeriesPagesBarProps) {
+export function SeriesPagesBar({
+  boards,
+  activeBoardId,
+  collapsed = false,
+  onToggleCollapse,
+}: SeriesPagesBarProps) {
   const clearSelection = useEditorStore((s) => s.clearSelection);
   const setActiveBoard = useProjectStore((s) => s.setActiveBoard);
   const addBoard = useProjectStore((s) => s.addBoard);
@@ -196,94 +212,152 @@ export function SeriesPagesBar({ boards, activeBoardId }: SeriesPagesBarProps) {
 
   return (
     <div className="shrink-0">
-      <div className="border-t border-[#dcded1] bg-[#faf9f5] px-3.5 py-1.5">
-        <div className="mb-1.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <strong className="text-xs font-semibold text-[#252923]">
-              系列展板
-            </strong>
-            <small className="text-[11px] text-[#6d7169] studio-tabular">
-              {boards.length} 页
-            </small>
-            {syncNotice && (
-              <span className="text-[11px] text-[#4b6657]">
-                已同步全局规范至全部页面
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => {
-                applyThemeToAllBoards();
-                setSyncNotice(true);
-                setTimeout(() => setSyncNotice(false), 2400);
-              }}
-              title="将当前全局色彩、字体与标题样式应用到全系列全部展板"
-            >
-              <Paintbrush className="h-3 w-3" />
-              同步全局风格
-            </Button>
-            <Button
-              variant="outline"
-              size="xs"
-              onClick={() => {
-                clearSelection();
-                addBoard();
-              }}
-            >
-              <Plus className="h-3 w-3" />
-              新增展板
-            </Button>
-          </div>
-        </div>
-
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleDragEnd}
-        >
-          <SortableContext
-            items={boards.map((b) => b.id)}
-            strategy={horizontalListSortingStrategy}
-          >
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-              {boards.map((board, index) => (
-                <SortableBoardCard
+      {collapsed ? (
+        /* Collapsed: a 32px strip of page chips. Keeps switching pages cheap
+           without spending 109px of vertical space on the canvas. */
+        <div className="flex h-8 items-center gap-2 border-t border-[var(--border-default)] bg-[var(--surface-panel)] px-3">
+          <strong className="text-xs font-semibold text-[var(--text-primary)]">
+            系列展板
+          </strong>
+          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+            {boards.map((board, index) => {
+              const active = board.id === activeBoardId;
+              return (
+                <button
                   key={board.id}
-                  board={board}
-                  index={index}
-                  isActive={board.id === activeBoardId}
-                  canDelete={boards.length > 1}
-                  onSelect={() => {
+                  type="button"
+                  onClick={() => {
                     clearSelection();
                     setActiveBoard(board.id);
                   }}
-                  onDuplicate={() => {
-                    clearSelection();
-                    duplicateBoard(board.id);
-                  }}
-                  onDelete={() => {
-                    clearSelection();
-                    deleteBoard(board.id);
-                  }}
-                  onRename={() => {
-                    setEditingBoard(board);
-                    setTitleInput(board.title);
-                    setRoleInput(board.role);
-                  }}
-                />
-              ))}
+                  title={board.title}
+                  className={`shrink-0 rounded px-2 py-0.5 text-xs font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                      : 'text-[var(--text-muted)] hover:bg-[var(--surface-sunken)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {String(index + 1).padStart(2, '0')}
+                  <span className="ml-1.5 max-w-[140px] truncate align-bottom">
+                    {board.title}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {onToggleCollapse && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              title="展开系列展板（`）"
+              aria-label="展开系列展板"
+              className="shrink-0 rounded p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-sunken)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <ChevronUp className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="border-t border-[var(--border-default)] bg-[var(--surface-panel)] px-3.5 py-1.5">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <strong className="text-xs font-semibold text-[var(--text-primary)]">
+                系列展板
+              </strong>
+              <small className="text-[12px] text-[var(--text-muted)] studio-tabular">
+                {boards.length} 页
+              </small>
+              {syncNotice && (
+                <span className="text-[12px] text-[var(--success)]">
+                  已同步全局规范至全部页面
+                </span>
+              )}
             </div>
-          </SortableContext>
-        </DndContext>
-      </div>
+
+            <div className="flex items-center gap-1.5">
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => {
+                  applyThemeToAllBoards();
+                  setSyncNotice(true);
+                  setTimeout(() => setSyncNotice(false), 2400);
+                }}
+                title="将当前全局色彩、字体与标题样式应用到全系列全部展板"
+              >
+                <Paintbrush className="h-3 w-3" />
+                同步全局风格
+              </Button>
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => {
+                  clearSelection();
+                  addBoard();
+                }}
+              >
+                <Plus className="h-3 w-3" />
+                新增展板
+              </Button>
+              {onToggleCollapse && (
+                <button
+                  type="button"
+                  onClick={onToggleCollapse}
+                  title="收起系列展板（`）"
+                  aria-label="收起系列展板"
+                  className="rounded p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-sunken)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <ChevronDown className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+          >
+            <SortableContext
+              items={boards.map((b) => b.id)}
+              strategy={horizontalListSortingStrategy}
+            >
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                {boards.map((board, index) => (
+                  <SortableBoardCard
+                    key={board.id}
+                    board={board}
+                    index={index}
+                    isActive={board.id === activeBoardId}
+                    canDelete={boards.length > 1}
+                    onSelect={() => {
+                      clearSelection();
+                      setActiveBoard(board.id);
+                    }}
+                    onDuplicate={() => {
+                      clearSelection();
+                      duplicateBoard(board.id);
+                    }}
+                    onDelete={() => {
+                      clearSelection();
+                      deleteBoard(board.id);
+                    }}
+                    onRename={() => {
+                      setEditingBoard(board);
+                      setTitleInput(board.title);
+                      setRoleInput(board.role);
+                    }}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
+        </div>
+      )}
 
       {/* Reference-style thin workspace status footer */}
       {activeBoard && (
-        <div className="flex h-[26px] items-center justify-between border-t border-[#e8e6de] bg-[#f5f4ed] px-3.5 text-[11px] text-[#696d61] studio-tabular">
+        <div className="flex h-[26px] items-center justify-between border-t border-[var(--border-default)] bg-[var(--surface-sunken)] px-3.5 text-[12px] text-[var(--text-muted)] studio-tabular">
           <span className="flex items-center gap-1.5">
             <Layers2 className="h-3 w-3" />
             {activeBoard.modules.length} 个模块
@@ -317,7 +391,7 @@ export function SeriesPagesBar({ boards, activeBoardId }: SeriesPagesBarProps) {
             }}
           >
             <div className="space-y-1">
-              <label className="text-xs font-medium text-[#252923]">
+              <label className="text-xs font-medium text-[var(--text-primary)]">
                 展板名称
               </label>
               <Input
@@ -327,7 +401,7 @@ export function SeriesPagesBar({ boards, activeBoardId }: SeriesPagesBarProps) {
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium text-[#252923]">
+              <label className="text-xs font-medium text-[var(--text-primary)]">
                 展板定位角色
               </label>
               <Input

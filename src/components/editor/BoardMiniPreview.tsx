@@ -25,11 +25,11 @@ export function BoardMiniPreview({
 }: BoardMiniPreviewProps) {
   return (
     <div
-      className={`relative flex items-center justify-center overflow-hidden rounded-[5px] border border-[#e1dfd8] bg-[#efede8] p-2 ${className}`}
+      className={`relative flex items-center justify-center overflow-hidden rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-sunken)] p-2 ${className}`}
     >
       <svg
         viewBox={`0 0 ${widthMm} ${heightMm}`}
-        className="max-h-full max-w-full rounded-[2px] shadow-xs"
+        className="max-h-full max-w-full rounded-[4px] shadow-xs"
         style={{ backgroundColor }}
       >
         <rect
@@ -43,7 +43,7 @@ export function BoardMiniPreview({
         {showHeader && (
           <g opacity={0.65}>
             <rect x={10} y={10} width={widthMm * 0.42} height={4.5} rx={1} fill="#1F2124" />
-            <rect x={10} y={17} width={widthMm * 0.28} height={2.2} rx={1} fill="#8A8D94" />
+            <rect x={10} y={17} width={widthMm * 0.28} height={2.2} rx={1} fill="var(--text-muted)" />
             <line
               x1={10}
               y1={23}

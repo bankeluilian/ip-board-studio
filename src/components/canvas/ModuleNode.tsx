@@ -7,6 +7,7 @@ import {
 } from '@/engine/canvas';
 import type { ImageSlot, ModuleInstance, SwatchSlot } from '@/schemas/module';
 import type { Asset } from '@/schemas/project';
+import { getFontStack } from '@/services/fonts';
 import { resolveImageSlotUrl } from '@/utils/assetResolver';
 import { computeClippedImagePlacement } from '@/utils/image';
 import { mmToStagePx, ptToStagePx } from '@/utils/units';
@@ -250,7 +251,7 @@ function ImageSlotRenderer({
             text={slot.caption || slot.label}
             fontSize={7.8}
             fontFamily={fontFamily}
-            fill="#464950"
+            fill="var(--text-secondary)"
             ellipsis
             wrap="none"
           />
@@ -386,7 +387,7 @@ export function ModuleNode({
                   text={module.name}
                   fontSize={ptToStagePx(module.style.titleFontSizePt)}
                   fontStyle="bold"
-                  fontFamily={module.style.titleFontFamily}
+                  fontFamily={getFontStack(module.style.titleFontFamily)}
                   fill={module.style.titleColor}
                   ellipsis
                   wrap="none"
@@ -421,7 +422,7 @@ export function ModuleNode({
                     text={module.name}
                     fontSize={titleFontPx}
                     fontStyle="bold"
-                    fontFamily={module.style.titleFontFamily}
+                    fontFamily={getFontStack(module.style.titleFontFamily)}
                     fill="#FFFFFF"
                     ellipsis
                     wrap="none"
@@ -440,7 +441,7 @@ export function ModuleNode({
                   text={module.name}
                   fontSize={ptToStagePx(module.style.titleFontSizePt)}
                   fontStyle="bold"
-                  fontFamily={module.style.titleFontFamily}
+                  fontFamily={getFontStack(module.style.titleFontFamily)}
                   fill={module.style.titleColor}
                   ellipsis
                   wrap="none"
@@ -488,7 +489,7 @@ export function ModuleNode({
                 y={sy}
                 width={sw}
                 height={sh}
-                fontFamily={module.style.titleFontFamily}
+                fontFamily={getFontStack(module.style.titleFontFamily)}
                 showLabel={module.showSlotLabels}
                 isActiveSlot={isSlotActive}
                 onSelectSlot={() => onSlotActivate(slot.id)}
@@ -529,8 +530,8 @@ export function ModuleNode({
                     text={slot.label}
                     fontSize={7.5}
                     fontStyle="bold"
-                    fontFamily={slot.fontFamily}
-                    fill="#8A8D94"
+                    fontFamily={getFontStack(slot.fontFamily)}
+                    fill="var(--text-muted)"
                     wrap="none"
                     ellipsis
                   />
@@ -547,7 +548,7 @@ export function ModuleNode({
                       ? 'bold'
                       : 'normal'
                   }
-                  fontFamily={slot.fontFamily}
+                  fontFamily={getFontStack(slot.fontFamily)}
                   fill={slot.color}
                   lineHeight={slot.lineHeight}
                   letterSpacing={slot.letterSpacing}
@@ -592,7 +593,7 @@ export function ModuleNode({
                 width={sw}
                 text={lines.join('\n')}
                 fontSize={7.2}
-                fontFamily={module.style.titleFontFamily}
+                fontFamily={getFontStack(module.style.titleFontFamily)}
                 fill="#45484F"
                 lineHeight={1.2}
                 ellipsis
@@ -632,7 +633,7 @@ export function ModuleNode({
       {/* Lock & Group indicators */}
       {module.locked && (
         <Group x={w - 22} y={4} listening={false}>
-          <Rect width={18} height={13} fill="#252923" opacity={0.78} cornerRadius={2} />
+          <Rect width={18} height={13} fill="var(--text-primary)" opacity={0.78} cornerRadius={2} />
           <Text width={18} y={2.5} align="center" text="锁" fontSize={8} fill="#FFFFFF" />
         </Group>
       )}

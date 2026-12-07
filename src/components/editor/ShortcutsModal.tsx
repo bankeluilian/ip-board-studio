@@ -22,6 +22,9 @@ const SHORTCUTS: Array<[string, string]> = [
   ['按住 Shift + 旋转 / 缩放', '旋转吸附 15° 倍数 / 框选加减'],
   ['双击文本或空图片槽', '快速编辑文字或上传替换图像'],
   ['右键点击模块', '打开图层、锁定、编组与样式菜单'],
+  ['\\', '一键收起 / 展开全部面板，画布占满窗口'],
+  ['[ / ]', '单独收起 / 展开左侧库 / 右侧属性面板'],
+  ['`', '收起 / 展开底部系列展板条'],
   ['Escape', '取消当前选中状态'],
 ];
 
@@ -38,12 +41,12 @@ export function ShortcutsModal({ open, onOpenChange }: ShortcutsModalProps) {
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
           {SHORTCUTS.map(([key, desc]) => (
             <div key={key} className="contents">
-              <dt className="font-mono text-[11px] font-medium text-[#252923]">
-                <kbd className="rounded-[4px] border border-[#e1ddd3] bg-[#f5f2ea] px-1.5 py-0.5">
+              <dt className="font-mono text-[12px] font-medium text-[var(--text-primary)]">
+                <kbd className="rounded-[4px] border border-[var(--border-default)] bg-[var(--surface-sunken)] px-1.5 py-0.5">
                   {key}
                 </kbd>
               </dt>
-              <dd className="self-center text-[#5a5f56]">{desc}</dd>
+              <dd className="self-center text-[var(--text-secondary)]">{desc}</dd>
             </div>
           ))}
         </dl>

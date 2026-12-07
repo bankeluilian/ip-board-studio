@@ -1,6 +1,7 @@
 import { ChevronDown, Paintbrush, PanelTop } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CommitInput, CommitNumberField } from '@/components/ui/CommitInput';
+import { FontSelect } from '@/components/ui/FontSelect';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
@@ -34,17 +35,17 @@ export function BoardInspector({ project, board }: BoardInspectorProps) {
 
   return (
     <ScrollArea className="h-full">
-      <div className="divide-y divide-[#e8e6de]">
+      <div className="divide-y divide-[var(--border-default)]">
         {/* Selection Header */}
         <div className="flex items-center gap-2.5 px-3.5 py-3">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[6px] bg-[#f5eae3] text-[#c85f34]">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[6px] bg-[var(--accent-soft)] text-[var(--accent)]">
             <PanelTop className="h-4 w-4" />
           </span>
           <div className="min-w-0 flex-1 leading-tight">
-            <strong className="block truncate text-xs font-bold text-[#252923]">
+            <strong className="block truncate text-xs font-bold text-[var(--text-primary)]">
               {board.title}
             </strong>
-            <small className="text-[11px] text-[#77796e] studio-tabular">
+            <small className="text-[12px] text-[var(--text-muted)] studio-tabular">
               展板画布 · {board.widthMm}×{board.heightMm}mm · {board.dpi} DPI
             </small>
           </div>
@@ -52,18 +53,18 @@ export function BoardInspector({ project, board }: BoardInspectorProps) {
 
         {/* Section 1: 展板设置 */}
         <details className="inspector-details" open>
-          <summary className="flex h-10 cursor-pointer items-center justify-between px-3.5 text-xs font-semibold text-[#252923]">
+          <summary className="flex h-10 cursor-pointer items-center justify-between px-3.5 text-xs font-semibold text-[var(--text-primary)]">
             <span>展板设置与尺寸</span>
-            <ChevronDown className="chevron-icon h-3.5 w-3.5 text-[#717669] transition-transform" />
+            <ChevronDown className="chevron-icon h-3.5 w-3.5 text-[var(--text-muted)] transition-transform" />
           </summary>
           <div className="space-y-2.5 px-3.5 pb-3.5">
             <div className="space-y-1">
-              <span className="text-[11px] text-[#5b6257]">画布预设规格</span>
+              <span className="text-[12px] text-[var(--text-secondary)]">画布预设规格</span>
               <Select
                 value={board.sizePreset}
                 onValueChange={(val) => updateBoardSize(val as BoardSizePreset)}
               >
-                <SelectTrigger className="bg-[#fffefa]">
+                <SelectTrigger className="bg-[var(--surface-raised)]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -121,8 +122,8 @@ export function BoardInspector({ project, board }: BoardInspectorProps) {
                 step={0.5}
                 onCommit={(bleedMm) => updateBoardSettings({ bleedMm })}
               />
-              <div className="flex h-8 items-center justify-between rounded-[5px] border border-[#e1dfd5] bg-[#fffefa] px-2">
-                <span className="text-[11px] text-[#676c60]">裁切线</span>
+              <div className="flex h-8 items-center justify-between rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] px-2">
+                <span className="text-[12px] text-[var(--text-muted)]">裁切线</span>
                 <Switch
                   checked={board.showCropMarks}
                   onCheckedChange={(v) =>
@@ -133,7 +134,7 @@ export function BoardInspector({ project, board }: BoardInspectorProps) {
             </div>
 
             <div className="flex items-center justify-between pt-0.5">
-              <span className="text-[11px] text-[#5b6257]">画布底色</span>
+              <span className="text-[12px] text-[var(--text-secondary)]">画布底色</span>
               <div className="flex items-center gap-1.5">
                 <input
                   type="color"
@@ -144,14 +145,14 @@ export function BoardInspector({ project, board }: BoardInspectorProps) {
                       true,
                     )
                   }
-                  className="h-6 w-7 cursor-pointer rounded border border-[#e1dfd5] bg-white p-0.5"
+                  className="h-6 w-7 cursor-pointer rounded border border-[var(--border-default)] bg-white p-0.5"
                 />
                 <CommitInput
                   value={board.backgroundColor}
                   onCommit={(backgroundColor) =>
                     updateBoardSettings({ backgroundColor })
                   }
-                  className="h-6 w-20 font-mono text-[11px]"
+                  className="h-6 w-20 font-mono text-[12px]"
                 />
               </div>
             </div>
@@ -160,13 +161,13 @@ export function BoardInspector({ project, board }: BoardInspectorProps) {
 
         {/* Section 2: 顶栏与装饰线 */}
         <details className="inspector-details" open>
-          <summary className="flex h-10 cursor-pointer items-center justify-between px-3.5 text-xs font-semibold text-[#252923]">
+          <summary className="flex h-10 cursor-pointer items-center justify-between px-3.5 text-xs font-semibold text-[var(--text-primary)]">
             <span>展板顶栏与装饰</span>
-            <ChevronDown className="chevron-icon h-3.5 w-3.5 text-[#717669] transition-transform" />
+            <ChevronDown className="chevron-icon h-3.5 w-3.5 text-[var(--text-muted)] transition-transform" />
           </summary>
           <div className="space-y-2 px-3.5 pb-3.5">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-[#5b6257]">显示展板抬头</span>
+              <span className="text-[12px] text-[var(--text-secondary)]">显示展板抬头</span>
               <Switch
                 checked={board.showBoardHeader}
                 onCheckedChange={(v) =>
@@ -178,7 +179,7 @@ export function BoardInspector({ project, board }: BoardInspectorProps) {
             {board.showBoardHeader && (
               <>
                 <div>
-                  <span className="text-[10px] text-[#77796e]">主标题</span>
+                  <span className="text-[12px] text-[var(--text-muted)]">主标题</span>
                   <CommitInput
                     value={board.headerTitle}
                     onCommit={(headerTitle) =>
@@ -187,7 +188,7 @@ export function BoardInspector({ project, board }: BoardInspectorProps) {
                   />
                 </div>
                 <div>
-                  <span className="text-[10px] text-[#77796e]">副标题</span>
+                  <span className="text-[12px] text-[var(--text-muted)]">副标题</span>
                   <CommitInput
                     value={board.headerSubtitle}
                     onCommit={(headerSubtitle) =>
@@ -199,14 +200,14 @@ export function BoardInspector({ project, board }: BoardInspectorProps) {
             )}
 
             <div>
-              <span className="text-[10px] text-[#77796e]">画布装饰风格</span>
+              <span className="text-[12px] text-[var(--text-muted)]">画布装饰风格</span>
               <Select
                 value={board.decorativeStyle}
                 onValueChange={(val) =>
                   updateBoardSettings({ decorativeStyle: val as DecorativeStyle })
                 }
               >
-                <SelectTrigger className="bg-[#fffefa]">
+                <SelectTrigger className="bg-[var(--surface-raised)]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -223,27 +224,27 @@ export function BoardInspector({ project, board }: BoardInspectorProps) {
 
         {/* Section 3: IP 核心档案 */}
         <details className="inspector-details">
-          <summary className="flex h-10 cursor-pointer items-center justify-between px-3.5 text-xs font-semibold text-[#252923]">
+          <summary className="flex h-10 cursor-pointer items-center justify-between px-3.5 text-xs font-semibold text-[var(--text-primary)]">
             <span>IP 核心档案（跨页同步）</span>
-            <ChevronDown className="chevron-icon h-3.5 w-3.5 text-[#717669] transition-transform" />
+            <ChevronDown className="chevron-icon h-3.5 w-3.5 text-[var(--text-muted)] transition-transform" />
           </summary>
           <div className="space-y-2 px-3.5 pb-3.5">
             <div>
-              <span className="text-[10px] text-[#77796e]">角色中文名</span>
+              <span className="text-[12px] text-[var(--text-muted)]">角色中文名</span>
               <CommitInput
                 value={project.ipProfile.characterName}
                 onCommit={(characterName) => updateIpProfile({ characterName })}
               />
             </div>
             <div>
-              <span className="text-[10px] text-[#77796e]">角色英文名</span>
+              <span className="text-[12px] text-[var(--text-muted)]">角色英文名</span>
               <CommitInput
                 value={project.ipProfile.englishName}
                 onCommit={(englishName) => updateIpProfile({ englishName })}
               />
             </div>
             <div>
-              <span className="text-[10px] text-[#77796e]">身份定位</span>
+              <span className="text-[12px] text-[var(--text-muted)]">身份定位</span>
               <CommitInput
                 value={project.ipProfile.identity}
                 onCommit={(identity) => updateIpProfile({ identity })}
@@ -263,9 +264,9 @@ export function BoardInspector({ project, board }: BoardInspectorProps) {
 
         {/* Section 4: 全局视觉规范 */}
         <details className="inspector-details" open>
-          <summary className="flex h-10 cursor-pointer items-center justify-between px-3.5 text-xs font-semibold text-[#252923]">
+          <summary className="flex h-10 cursor-pointer items-center justify-between px-3.5 text-xs font-semibold text-[var(--text-primary)]">
             <span>全局视觉规范（{BUILTIN_THEMES.length} 套主题）</span>
-            <ChevronDown className="chevron-icon h-3.5 w-3.5 text-[#717669] transition-transform" />
+            <ChevronDown className="chevron-icon h-3.5 w-3.5 text-[var(--text-muted)] transition-transform" />
           </summary>
           <div className="space-y-2.5 px-3.5 pb-4">
             <Select
@@ -275,7 +276,7 @@ export function BoardInspector({ project, board }: BoardInspectorProps) {
                 if (found) updateTheme({ ...found, id: theme.id }, false);
               }}
             >
-              <SelectTrigger className="bg-[#fffefa]">
+              <SelectTrigger className="bg-[var(--surface-raised)]">
                 <SelectValue placeholder={theme.name} />
               </SelectTrigger>
               <SelectContent>
@@ -289,7 +290,7 @@ export function BoardInspector({ project, board }: BoardInspectorProps) {
 
             <div className="grid grid-cols-2 gap-1.5">
               <div>
-                <span className="text-[10px] text-[#77796e]">全局背景色</span>
+                <span className="text-[12px] text-[var(--text-muted)]">全局背景色</span>
                 <div className="mt-0.5 flex items-center gap-1">
                   <input
                     type="color"
@@ -297,19 +298,19 @@ export function BoardInspector({ project, board }: BoardInspectorProps) {
                     onChange={(e) =>
                       updateTheme({ backgroundColor: e.target.value }, false, true)
                     }
-                    className="h-6 w-6 shrink-0 cursor-pointer rounded border border-[#e1dfd5] bg-white p-0.5"
+                    className="h-6 w-6 shrink-0 cursor-pointer rounded border border-[var(--border-default)] bg-white p-0.5"
                   />
                   <Input
                     value={theme.backgroundColor}
                     onChange={(e) =>
                       updateTheme({ backgroundColor: e.target.value }, false, true)
                     }
-                    className="h-6 font-mono text-[10px]"
+                    className="h-6 font-mono text-[12px]"
                   />
                 </div>
               </div>
               <div>
-                <span className="text-[10px] text-[#77796e]">品牌强调色</span>
+                <span className="text-[12px] text-[var(--text-muted)]">品牌强调色</span>
                 <div className="mt-0.5 flex items-center gap-1">
                   <input
                     type="color"
@@ -317,14 +318,14 @@ export function BoardInspector({ project, board }: BoardInspectorProps) {
                     onChange={(e) =>
                       updateTheme({ accentColor: e.target.value }, false, true)
                     }
-                    className="h-6 w-6 shrink-0 cursor-pointer rounded border border-[#e1dfd5] bg-white p-0.5"
+                    className="h-6 w-6 shrink-0 cursor-pointer rounded border border-[var(--border-default)] bg-white p-0.5"
                   />
                   <Input
                     value={theme.accentColor}
                     onChange={(e) =>
                       updateTheme({ accentColor: e.target.value }, false, true)
                     }
-                    className="h-6 font-mono text-[10px]"
+                    className="h-6 font-mono text-[12px]"
                   />
                 </div>
               </div>
@@ -332,32 +333,25 @@ export function BoardInspector({ project, board }: BoardInspectorProps) {
 
             <div className="grid grid-cols-2 gap-1.5">
               <div>
-                <span className="text-[10px] text-[#77796e]">标题字体</span>
-                <Select
+                <span className="text-[12px] text-[var(--text-muted)]">标题字体</span>
+                <FontSelect
                   value={theme.titleFont}
-                  onValueChange={(v) => updateTheme({ titleFont: v })}
-                >
-                  <SelectTrigger className="h-7 bg-[#fffefa]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="PingFang SC">苹方 / 思源黑</SelectItem>
-                    <SelectItem value="Inter">Inter 无衬线</SelectItem>
-                    <SelectItem value="Microsoft YaHei">微软雅黑</SelectItem>
-                    <SelectItem value="Georgia">Georgia 衬线</SelectItem>
-                    <SelectItem value="monospace">等宽字体</SelectItem>
-                  </SelectContent>
-                </Select>
+                  onChange={(titleFont) => updateTheme({ titleFont })}
+                  sampleText={board.headerTitle}
+                  weight="700"
+                  ariaLabel="标题字体"
+                  className="mt-0.5 h-7 bg-[var(--surface-raised)]"
+                />
               </div>
               <div>
-                <span className="text-[10px] text-[#77796e]">标题样式</span>
+                <span className="text-[12px] text-[var(--text-muted)]">标题样式</span>
                 <Select
                   value={theme.titleStyle}
                   onValueChange={(v) =>
                     updateTheme({ titleStyle: v as HeaderStyle })
                   }
                 >
-                  <SelectTrigger className="h-7 bg-[#fffefa]">
+                  <SelectTrigger className="mt-0.5 h-7 bg-[var(--surface-raised)]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -368,6 +362,18 @@ export function BoardInspector({ project, board }: BoardInspectorProps) {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+
+            <div>
+              <span className="text-[12px] text-[var(--text-muted)]">正文字体</span>
+              <FontSelect
+                value={theme.bodyFont}
+                onChange={(bodyFont) => updateTheme({ bodyFont })}
+                sampleText={board.headerSubtitle}
+                weight="400"
+                ariaLabel="正文字体"
+                className="mt-0.5 h-7 bg-[var(--surface-raised)]"
+              />
             </div>
 
             <CommitNumberField

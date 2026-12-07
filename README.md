@@ -12,6 +12,7 @@
 - **拖拽系统**：`@dnd-kit/core` + `@dnd-kit/sortable`（模块库/素材库精准落槽拖入 + 底部系列展板缩略图排序）
 - **状态管理与持久化**：Zustand + 不可变历史栈（失焦/400ms 防抖合并入栈）+ Dexie (IndexedDB `assets` 独立分表存储与 800ms 防抖自动保存)
 - **数据校验与导出**：Zod v4 + `jspdf`（按需动态分包）+ `jszip`（按需动态分包）
+- **字体系统**：`@fontsource/*` 内置 7 款字体（思源黑体 / 思源宋体 / 站酷小薇体 / 马善政楷书 / Inter / Source Serif 4 / JetBrains Mono），按需懒加载 woff2 子集 + 导出前字形覆盖校验
 - **自动化测试**：Vitest + Testing Library + `fake-indexeddb`
 
 ---
@@ -90,6 +91,23 @@ src/
     ├── id.ts              # 唯一 ID 生成器
     ├── image.ts           # 图片读取、Cover/Contain 裁剪几何与参考图像素聚类
     └── units.ts           # mm / Stage px / pt / 300 DPI export px 换算工具
+```
+
+---
+
+## 字体系统与导出校验
+
+画布文字是用浏览器当下可用的字体栅格化的，因此「画布好看、导出跑版」是这类工具最常见的静默故障。字体系统从三个层面堵住它：
+
+1. **内置字体**：`src/services/fonts.ts` 注册 7 款随包分发的字体（woff2，按需懒加载，不依赖外网 CDN）。中文子集含完整 ASCII 与 7300+ 汉字，中英混排不会回退。
+2. **字体栈回退**：所有渲染点（画布、离屏导出）统一走 `getFontStack()`。系统字体（如 `PingFang SC`）不可用时回退到内置字体，而不是浏览器默认字体，因此 Windows 与 macOS 导出的版式一致。
+3. **导出前校验**：`src/engine/fontCheck.ts` 收集展板上每一个字体使用点及其真实文本，报告四类问题——字体未安装、内置字体未加载、**缺字（豆腐块）**、字重未内置。导出中心顶部会显示检查结果，导出管线在渲染前自动 `ensureBoardFonts()`。
+
+字形覆盖表 `src/services/fontCoverage.generated.ts` 由脚本生成，改动字体后重新生成：
+
+```
+pip install fonttools brotli
+python scripts/gen-font-coverage.py
 ```
 
 ---

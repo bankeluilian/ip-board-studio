@@ -56,7 +56,7 @@ export function SaveTemplateModal({
 
         <form onSubmit={handleSave} className="space-y-3">
           <div className="space-y-1">
-            <label className="text-xs font-medium text-[#1f2124]">
+            <label className="text-xs font-medium text-[var(--text-primary)]">
               模板名称
             </label>
             <Input
@@ -67,7 +67,7 @@ export function SaveTemplateModal({
             />
           </div>
           <div className="space-y-1">
-            <label className="text-xs font-medium text-[#1f2124]">
+            <label className="text-xs font-medium text-[var(--text-primary)]">
               所属模板分类
             </label>
             <Select
@@ -87,7 +87,7 @@ export function SaveTemplateModal({
             </Select>
           </div>
           <div className="space-y-1">
-            <label className="text-xs font-medium text-[#1f2124]">
+            <label className="text-xs font-medium text-[var(--text-primary)]">
               模板简介
             </label>
             <Textarea

@@ -65,7 +65,7 @@ export function ProjectsPage({ onOpenNewProject }: ProjectsPageProps) {
   };
 
   return (
-    <div className="h-full overflow-y-auto bg-[#f6f5f2]">
+    <div className="h-full overflow-y-auto bg-[var(--surface-page)]">
       <input
         ref={importRef}
         type="file"
@@ -77,8 +77,8 @@ export function ProjectsPage({ onOpenNewProject }: ProjectsPageProps) {
       <div className="mx-auto max-w-6xl space-y-6 px-6 py-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-lg font-semibold text-[#1f2124]">项目中心</h1>
-            <p className="text-xs text-[#6e7178]">
+            <h1 className="text-lg font-semibold text-[var(--text-primary)]">项目中心</h1>
+            <p className="text-xs text-[var(--text-muted)]">
               本地 IndexedDB 自动持久化存储 · 共 {projects.length} 个 IP 展板项目
             </p>
           </div>
@@ -110,7 +110,7 @@ export function ProjectsPage({ onOpenNewProject }: ProjectsPageProps) {
         </div>
 
         {importError && (
-          <div className="rounded-[6px] border border-[#c6463c]/30 bg-[#fdf2f1] px-3 py-2 text-xs text-[#c6463c]">
+          <div className="rounded-[6px] border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--danger)]">
             {importError}
           </div>
         )}
@@ -131,8 +131,8 @@ export function ProjectsPage({ onOpenNewProject }: ProjectsPageProps) {
                 key={proj.id}
                 className={`flex flex-col justify-between rounded-[6px] border bg-white p-3.5 transition-colors ${
                   isCurrent
-                    ? 'border-[#d46b2c]'
-                    : 'border-[#e1dfd8] hover:border-[#cfccc3]'
+                    ? 'border-[var(--accent)]'
+                    : 'border-[var(--border-default)] hover:border-[var(--border-strong)]'
                 }`}
               >
                 <div className="space-y-3">
@@ -149,15 +149,15 @@ export function ProjectsPage({ onOpenNewProject }: ProjectsPageProps) {
 
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <h2 className="truncate text-sm font-semibold text-[#1f2124]">
+                      <h2 className="truncate text-sm font-semibold text-[var(--text-primary)]">
                         {proj.name}
                       </h2>
                       {isCurrent && <Badge variant="accent">当前打开</Badge>}
                     </div>
-                    <p className="line-clamp-2 text-[11px] text-[#6e7178]">
+                    <p className="line-clamp-2 text-[12px] text-[var(--text-muted)]">
                       {proj.themePrompt}
                     </p>
-                    <div className="flex flex-wrap items-center gap-2 pt-1 text-[10px] text-[#8a8d94] studio-tabular">
+                    <div className="flex flex-wrap items-center gap-2 pt-1 text-[12px] text-[var(--text-muted)] studio-tabular">
                       <span>{proj.boards.length} 页展板</span>
                       <span>·</span>
                       <span>{totalModules} 个模块</span>
@@ -175,7 +175,7 @@ export function ProjectsPage({ onOpenNewProject }: ProjectsPageProps) {
                   </div>
                 </div>
 
-                <div className="mt-3 flex items-center justify-between gap-1.5 border-t border-[#e1dfd8] pt-3">
+                <div className="mt-3 flex items-center justify-between gap-1.5 border-t border-[var(--border-default)] pt-3">
                   <Button
                     size="sm"
                     onClick={async () => {
@@ -226,7 +226,7 @@ export function ProjectsPage({ onOpenNewProject }: ProjectsPageProps) {
                       disabled={projects.length <= 1}
                       onClick={() => setConfirmDelete(proj)}
                     >
-                      <Trash2 className="h-3.5 w-3.5 text-[#c6463c]" />
+                      <Trash2 className="h-3.5 w-3.5 text-[var(--danger)]" />
                     </Button>
                   </div>
                 </div>

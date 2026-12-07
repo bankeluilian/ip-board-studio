@@ -62,7 +62,7 @@ export function NewProjectModal({ open, onOpenChange }: NewProjectModalProps) {
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-3">
           <div className="space-y-1">
-            <label className="text-xs font-medium text-[#1f2124]">
+            <label className="text-xs font-medium text-[var(--text-primary)]">
               项目名称
             </label>
             <Input
@@ -73,7 +73,7 @@ export function NewProjectModal({ open, onOpenChange }: NewProjectModalProps) {
             />
           </div>
           <div className="space-y-1">
-            <label className="text-xs font-medium text-[#1f2124]">
+            <label className="text-xs font-medium text-[var(--text-primary)]">
               IP 主题设定（供 AI 策划与提示词编译器读取）
             </label>
             <Input
@@ -83,7 +83,7 @@ export function NewProjectModal({ open, onOpenChange }: NewProjectModalProps) {
             />
           </div>
           <div className="space-y-1">
-            <label className="text-xs font-medium text-[#1f2124]">
+            <label className="text-xs font-medium text-[var(--text-primary)]">
               默认画布规格
             </label>
             <Select

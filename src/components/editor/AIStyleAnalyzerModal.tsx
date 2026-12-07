@@ -80,36 +80,36 @@ export function AIStyleAnalyzerModal({
         <div className="space-y-3">
           <div
             onClick={() => fileRef.current?.click()}
-            className="flex cursor-pointer items-center justify-center gap-3 rounded-[6px] border border-dashed border-[#cfccc3] bg-[#faf8f4] p-4 hover:border-[#d46b2c]"
+            className="flex cursor-pointer items-center justify-center gap-3 rounded-[6px] border border-dashed border-[var(--border-strong)] bg-[var(--surface-panel)] p-4 hover:border-[var(--accent)]"
           >
             {previewUrl ? (
               <img
                 src={previewUrl}
                 alt="参考展板"
-                className="h-24 w-auto rounded border border-[#e1dfd8] object-contain"
+                className="h-24 w-auto rounded border border-[var(--border-default)] object-contain"
               />
             ) : (
-              <Upload className="h-5 w-5 text-[#8a8d94]" />
+              <Upload className="h-5 w-5 text-[var(--text-muted)]" />
             )}
             <div className="text-left">
-              <div className="text-xs font-medium text-[#1f2124]">
+              <div className="text-xs font-medium text-[var(--text-primary)]">
                 {analyzing
                   ? '正在提取参考展板视觉规范...'
                   : previewUrl
                     ? '点击更换参考展板图片'
                     : '点击上传参考展板图片（PNG / JPG）'}
               </div>
-              <p className="text-[11px] text-[#8a8d94]">
+              <p className="text-[12px] text-[var(--text-muted)]">
                 本地通过 HTML5 Canvas 像素聚类分析色板、画幅比例与留白占比
               </p>
             </div>
           </div>
 
           {analysis && (
-            <div className="space-y-2.5 rounded-[6px] border border-[#e1dfd8] bg-white p-3 text-xs">
+            <div className="space-y-2.5 rounded-[6px] border border-[var(--border-default)] bg-white p-3 text-xs">
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <span className="text-[10px] text-[#8a8d94]">背景主色</span>
+                  <span className="text-[12px] text-[var(--text-muted)]">背景主色</span>
                   <div className="mt-0.5 flex items-center gap-1">
                     <input
                       type="color"
@@ -123,7 +123,7 @@ export function AIStyleAnalyzerModal({
                           },
                         })
                       }
-                      className="h-6 w-6 rounded border border-[#e1dfd8] p-0.5"
+                      className="h-6 w-6 rounded border border-[var(--border-default)] p-0.5"
                     />
                     <Input
                       value={analysis.suggestedTheme.backgroundColor}
@@ -136,12 +136,12 @@ export function AIStyleAnalyzerModal({
                           },
                         })
                       }
-                      className="h-6 font-mono text-[10px]"
+                      className="h-6 font-mono text-[12px]"
                     />
                   </div>
                 </div>
                 <div>
-                  <span className="text-[10px] text-[#8a8d94]">品牌强调色</span>
+                  <span className="text-[12px] text-[var(--text-muted)]">品牌强调色</span>
                   <div className="mt-0.5 flex items-center gap-1">
                     <input
                       type="color"
@@ -155,7 +155,7 @@ export function AIStyleAnalyzerModal({
                           },
                         })
                       }
-                      className="h-6 w-6 rounded border border-[#e1dfd8] p-0.5"
+                      className="h-6 w-6 rounded border border-[var(--border-default)] p-0.5"
                     />
                     <Input
                       value={analysis.suggestedTheme.accentColor}
@@ -168,12 +168,12 @@ export function AIStyleAnalyzerModal({
                           },
                         })
                       }
-                      className="h-6 font-mono text-[10px]"
+                      className="h-6 font-mono text-[12px]"
                     />
                   </div>
                 </div>
                 <div>
-                  <span className="text-[10px] text-[#8a8d94]">主文字色</span>
+                  <span className="text-[12px] text-[var(--text-muted)]">主文字色</span>
                   <div className="mt-0.5 flex items-center gap-1">
                     <input
                       type="color"
@@ -188,7 +188,7 @@ export function AIStyleAnalyzerModal({
                           },
                         })
                       }
-                      className="h-6 w-6 rounded border border-[#e1dfd8] p-0.5"
+                      className="h-6 w-6 rounded border border-[var(--border-default)] p-0.5"
                     />
                     <Input
                       value={analysis.suggestedTheme.primaryColor}
@@ -202,27 +202,27 @@ export function AIStyleAnalyzerModal({
                           },
                         })
                       }
-                      className="h-6 font-mono text-[10px]"
+                      className="h-6 font-mono text-[12px]"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 border-t border-[#e1dfd8] pt-2 text-[11px] text-[#5a5d64]">
+              <div className="grid grid-cols-2 gap-2 border-t border-[var(--border-default)] pt-2 text-[12px] text-[var(--text-secondary)]">
                 <div>
-                  <span className="font-medium text-[#1f2124]">留白估算：</span>
+                  <span className="font-medium text-[var(--text-primary)]">留白估算：</span>
                   {Math.round(analysis.whitespaceRatio * 100)}%
                 </div>
                 <div>
-                  <span className="font-medium text-[#1f2124]">标题形式：</span>
+                  <span className="font-medium text-[var(--text-primary)]">标题形式：</span>
                   {analysis.titleStyleSummary}
                 </div>
                 <div className="col-span-2">
-                  <span className="font-medium text-[#1f2124]">版式与比例：</span>
+                  <span className="font-medium text-[var(--text-primary)]">版式与比例：</span>
                   {analysis.layoutSummary}
                 </div>
                 <div className="col-span-2">
-                  <span className="font-medium text-[#1f2124]">字体与装饰：</span>
+                  <span className="font-medium text-[var(--text-primary)]">字体与装饰：</span>
                   {analysis.fontStyleSummary} · {analysis.decorationSummary}
                 </div>
               </div>

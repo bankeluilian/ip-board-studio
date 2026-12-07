@@ -60,7 +60,7 @@ export function PromptAndTokensPanel({
   return (
     <div className="flex h-full flex-col">
       {/* Sub-mode switcher */}
-      <div className="flex shrink-0 gap-1 border-b border-[#e8e6de] bg-[#fbfaf7] p-2">
+      <div className="flex shrink-0 gap-1 border-b border-[var(--border-default)] bg-[var(--surface-panel)] p-2">
         {(
           [
             { id: 'prompts', label: 'AI 绘图提示词' },
@@ -72,10 +72,10 @@ export function PromptAndTokensPanel({
             key={item.id}
             type="button"
             onClick={() => setSection(item.id)}
-            className={`flex-1 rounded-[4px] py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+            className={`flex-1 rounded-[4px] py-1 text-[12px] font-medium transition-colors cursor-pointer ${
               section === item.id
-                ? 'bg-[#fffefa] text-[#c85f34] shadow-xs border border-[#e1dfd5]'
-                : 'text-[#6d7169] hover:text-[#252923]'
+                ? 'bg-[var(--surface-raised)] text-[var(--accent)] shadow-xs border border-[var(--border-default)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             }`}
           >
             {item.label}
@@ -88,14 +88,14 @@ export function PromptAndTokensPanel({
           {section === 'prompts' && (
             <>
               <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-[#5b6257]">
+                <label className="text-[12px] font-medium text-[var(--text-secondary)]">
                   提示词输出格式（实时画布联动）
                 </label>
                 <Select
                   value={promptFormat}
                   onValueChange={(v) => setPromptFormat(v as PromptFormat)}
                 >
-                  <SelectTrigger className="h-7 bg-[#fffefa]">
+                  <SelectTrigger className="h-7 bg-[var(--surface-raised)]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -131,13 +131,13 @@ export function PromptAndTokensPanel({
                 </Button>
               </div>
 
-              <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-[5px] border border-[#e1dfd5] bg-[#fffefa] p-2.5 font-mono text-[10.5px] leading-relaxed text-[#252923]">
+              <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-2.5 font-mono text-[12px] leading-relaxed text-[var(--text-primary)]">
                 {activePromptBody}
               </pre>
 
-              <div className="space-y-1 rounded-[5px] border border-[#e8e6de] bg-[#fffefa] p-2.5">
+              <div className="space-y-1 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-[#252923]">
+                  <span className="text-[12px] font-semibold text-[var(--text-primary)]">
                     负面约束（Negative）
                   </span>
                   <Button
@@ -148,7 +148,7 @@ export function PromptAndTokensPanel({
                     {copied === 'neg' ? '已复制' : '复制'}
                   </Button>
                 </div>
-                <p className="font-mono text-[10px] leading-relaxed text-[#6d7169]">
+                <p className="font-mono text-[12px] leading-relaxed text-[var(--text-muted)]">
                   {compiled.negativePrompt}
                 </p>
               </div>
@@ -158,14 +158,14 @@ export function PromptAndTokensPanel({
           {section === 'tokens' && (
             <>
               <div className="flex items-center justify-between gap-2">
-                <div className="flex rounded-[4px] border border-[#e1dfd5] bg-[#f7f7f3] p-0.5 text-[11px]">
+                <div className="flex rounded-[4px] border border-[var(--border-default)] bg-[var(--surface-page)] p-0.5 text-[12px]">
                   <button
                     type="button"
                     onClick={() => setTokenLang('json')}
                     className={`rounded px-2 py-0.5 cursor-pointer ${
                       tokenLang === 'json'
-                        ? 'bg-white font-medium text-[#c85f34]'
-                        : 'text-[#6d7169]'
+                        ? 'bg-white font-medium text-[var(--accent)]'
+                        : 'text-[var(--text-muted)]'
                     }`}
                   >
                     Design Tokens JSON
@@ -175,8 +175,8 @@ export function PromptAndTokensPanel({
                     onClick={() => setTokenLang('css')}
                     className={`rounded px-2 py-0.5 cursor-pointer ${
                       tokenLang === 'css'
-                        ? 'bg-white font-medium text-[#c85f34]'
-                        : 'text-[#6d7169]'
+                        ? 'bg-white font-medium text-[var(--accent)]'
+                        : 'text-[var(--text-muted)]'
                     }`}
                   >
                     CSS Variables
@@ -204,7 +204,7 @@ export function PromptAndTokensPanel({
                 </Button>
               </div>
 
-              <pre className="max-h-96 overflow-y-auto whitespace-pre-wrap rounded-[5px] border border-[#e1dfd5] bg-[#fffefa] p-2.5 font-mono text-[10.5px] leading-relaxed text-[#252923]">
+              <pre className="max-h-96 overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-2.5 font-mono text-[12px] leading-relaxed text-[var(--text-primary)]">
                 {tokenLang === 'json'
                   ? compiled.designTokensJson
                   : compiled.designTokensCss}
@@ -214,7 +214,7 @@ export function PromptAndTokensPanel({
 
           {section === 'blueprint' && (
             <>
-              <p className="text-[11px] text-[#6d7169]">
+              <p className="text-[12px] text-[var(--text-muted)]">
                 已剥离图片数据，仅保留物理毫米坐标、相对百分比与槽位结构，用于跨项目复刻或接口消费。
               </p>
               <div className="flex gap-1.5">
@@ -236,7 +236,7 @@ export function PromptAndTokensPanel({
                   .layout.json
                 </Button>
               </div>
-              <pre className="max-h-96 overflow-y-auto whitespace-pre-wrap rounded-[5px] border border-[#e1dfd5] bg-[#fffefa] p-2.5 font-mono text-[10.5px] leading-relaxed text-[#252923]">
+              <pre className="max-h-96 overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-2.5 font-mono text-[12px] leading-relaxed text-[var(--text-primary)]">
                 {compiled.layoutBlueprintJson}
               </pre>
             </>

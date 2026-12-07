@@ -20,6 +20,11 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { FontStatusPanel } from '@/components/inspector/FontStatusPanel';
+import {
+  ensureProjectFonts,
+  type FontCheckReport,
+} from '@/engine/fontCheck';
 import {
   exportBoardAsPng,
   exportBoardPromptTxt,
@@ -45,6 +50,11 @@ export function ExportPage() {
   } | null>(null);
   const [exportingTask, setExportingTask] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [fontState, setFontState] = useState<{
+    key: string;
+    report: FontCheckReport;
+  } | null>(null);
+  const [fontLoading, setFontLoading] = useState(false);
 
   const selectedBoard = useMemo(() => {
     if (!currentProject) return null;
@@ -87,6 +97,39 @@ export function ExportPage() {
     previewData && previewData.key === previewKey ? previewData.url : null;
   const renderingPreview = Boolean(previewKey && !previewUrl);
 
+  // Load the fonts this board needs, then report. Loading is required anyway
+  // for the preview render below, so a passive check would only report
+  // "not loaded yet" while the faces are still in flight.
+  const fontKey =
+    currentProject && selectedBoard
+      ? `${currentProject.id}:${selectedBoard.id}:${currentProject.updatedAt}`
+      : '';
+
+  useEffect(() => {
+    if (!fontKey || !currentProject || !selectedBoard) return;
+    let cancelled = false;
+    void ensureProjectFonts(currentProject, selectedBoard).then((report) => {
+      if (!cancelled) setFontState({ key: fontKey, report });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fontKey, currentProject, selectedBoard]);
+
+  const fontReport = fontState?.key === fontKey ? fontState.report : null;
+  const fontChecking = Boolean(fontKey) && fontReport === null;
+
+  const handleLoadFonts = async () => {
+    if (!currentProject || !selectedBoard) return;
+    setFontLoading(true);
+    try {
+      const report = await ensureProjectFonts(currentProject, selectedBoard);
+      setFontState({ key: fontKey, report });
+    } finally {
+      setFontLoading(false);
+    }
+  };
+
   const compiledPrompt = useMemo(() => {
     if (!currentProject || !selectedBoard) return null;
     return buildBoardPrompt(currentProject, selectedBoard, assets);
@@ -94,7 +137,7 @@ export function ExportPage() {
 
   if (!currentProject || !selectedBoard || !compiledPrompt) {
     return (
-      <div className="flex h-full items-center justify-center bg-[#f7f7f3] text-xs text-[#6d7169]">
+      <div className="flex h-full items-center justify-center bg-[var(--surface-page)] text-xs text-[var(--text-muted)]">
         暂无可导出的项目，请先创建或打开一个展板项目。
       </div>
     );
@@ -111,21 +154,21 @@ export function ExportPage() {
   const pxH = mmToExportPx(selectedBoard.heightMm + bleedDelta, pngDpi);
 
   return (
-    <div className="h-full overflow-y-auto bg-[#f7f7f3]">
+    <div className="h-full overflow-y-auto bg-[var(--surface-page)]">
       <div className="mx-auto max-w-6xl space-y-6 px-6 py-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-lg font-semibold text-[#252923]">
+            <h1 className="text-lg font-semibold text-[var(--text-primary)]">
               导出中心与 AI 提示词编译器
             </h1>
-            <p className="text-xs text-[#6d7169]">
+            <p className="text-xs text-[var(--text-muted)]">
               离线高倍 Konva 渲染与画布实时 1:1 一致，支持印刷出血、双格式 JSON、多格式 AI 提示词与系列批量打包。
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             {selectedBoard.bleedMm > 0 && (
-              <label className="flex items-center gap-2 rounded-[5px] border border-[#e1dfd5] bg-[#fffefa] px-2.5 py-1 text-xs text-[#5a5f56]">
+              <label className="flex items-center gap-2 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] px-2.5 py-1 text-xs text-[var(--text-secondary)]">
                 <span>含 {selectedBoard.bleedMm}mm 印刷出血与裁切线</span>
                 <Switch
                   checked={includeBleed}
@@ -134,12 +177,12 @@ export function ExportPage() {
               </label>
             )}
             <div className="flex items-center gap-2">
-              <span className="text-xs text-[#5a5f56]">目标展板：</span>
+              <span className="text-xs text-[var(--text-secondary)]">目标展板：</span>
               <Select
                 value={selectedBoard.id}
                 onValueChange={setSelectedBoardId}
               >
-                <SelectTrigger className="w-72 bg-[#fffefa]">
+                <SelectTrigger className="w-72 bg-[var(--surface-raised)]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -154,20 +197,31 @@ export function ExportPage() {
           </div>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
+        <FontStatusPanel
+          report={fontReport}
+          checking={fontChecking}
+          loading={fontLoading}
+          onLoadFonts={() => void handleLoadFonts()}
+        />
+
+        {/* items-start stops the right column from stretching to the preview's
+            height (which left ~160px of dead space inside the card). The
+            preview is sticky so it stays in view while the export options
+            scroll. */}
+        <div className="grid items-start gap-6 lg:grid-cols-[360px_1fr]">
           {/* Left: Clean Export Preview */}
-          <div className="space-y-3 rounded-[6px] border border-[#e8e6de] bg-[#fffefa] p-4">
+          <div className="space-y-3 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-4 lg:sticky lg:top-4">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#252923]">
+              <span className="text-xs font-semibold text-[var(--text-primary)]">
                 实际输出画面预览
               </span>
               <Badge variant="outline" className="studio-tabular">
                 {pxW} × {pxH} px
               </Badge>
             </div>
-            <div className="flex h-[430px] items-center justify-center rounded-[5px] border border-[#e8e6de] bg-[#efede6] p-3">
+            <div className="flex h-[430px] items-center justify-center rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-sunken)] p-3">
               {renderingPreview ? (
-                <div className="flex items-center gap-2 text-xs text-[#6d7169]">
+                <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
                   <RefreshCw className="h-4 w-4 animate-spin" />
                   正在渲染真实画布...
                 </div>
@@ -175,17 +229,17 @@ export function ExportPage() {
                 <img
                   src={previewUrl}
                   alt={selectedBoard.title}
-                  className="max-h-full max-w-full rounded-[2px] shadow-sm"
+                  className="max-h-full max-w-full rounded-[4px] shadow-sm"
                 />
               ) : null}
             </div>
-            <p className="text-[11px] text-[#77796e]">
+            <p className="text-[12px] text-[var(--text-muted)]">
               已自动隐藏网格线与安全边距，画布外多余区域严格裁除。
             </p>
           </div>
 
           {/* Right: Export Actions + AI Prompt Builder */}
-          <div className="rounded-[6px] border border-[#e8e6de] bg-[#fffefa] p-4">
+          <div className="rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-4">
             <Tabs defaultValue="export" className="space-y-4">
               <TabsList>
                 <TabsTrigger value="export">图片 / PDF / 双 JSON 导出</TabsTrigger>
@@ -197,16 +251,16 @@ export function ExportPage() {
               <TabsContent value="export" className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2">
                   {/* PNG Export */}
-                  <div className="flex flex-col justify-between rounded-[6px] border border-[#e8e6de] bg-[#fbfaf7] p-3.5">
+                  <div className="flex flex-col justify-between rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3.5">
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-xs font-semibold text-[#252923]">
-                          <FileImage className="h-4 w-4 text-[#c85f34]" />
+                        <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                          <FileImage className="h-4 w-4 text-[var(--accent)]" />
                           高清 PNG 图片
                         </span>
                         <Badge variant="accent">300 DPI</Badge>
                       </div>
-                      <p className="text-[11px] text-[#6d7169]">
+                      <p className="text-[12px] text-[var(--text-muted)]">
                         输出分辨率 {pxW} × {pxH} px（支持切换 150 / 300 DPI 与印刷出血裁切线）。
                       </p>
                     </div>
@@ -250,18 +304,18 @@ export function ExportPage() {
                   </div>
 
                   {/* PDF Export */}
-                  <div className="flex flex-col justify-between rounded-[6px] border border-[#e8e6de] bg-[#fbfaf7] p-3.5">
+                  <div className="flex flex-col justify-between rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3.5">
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-xs font-semibold text-[#252923]">
-                          <FileText className="h-4 w-4 text-[#c85f34]" />
+                        <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                          <FileText className="h-4 w-4 text-[var(--accent)]" />
                           PDF 展板合并导出
                         </span>
                         <Badge variant="outline">
                           {currentProject.boards.length} 页
                         </Badge>
                       </div>
-                      <p className="text-[11px] text-[#6d7169]">
+                      <p className="text-[12px] text-[var(--text-muted)]">
                         按真实物理毫米尺寸生成单页或全系列合并 PDF（含 200 DPI 高清页与可选出血裁切线，零中文乱码）。
                       </p>
                     </div>
@@ -313,16 +367,16 @@ export function ExportPage() {
                   </div>
 
                   {/* Dual JSON Export */}
-                  <div className="flex flex-col justify-between rounded-[6px] border border-[#e8e6de] bg-[#fbfaf7] p-3.5">
+                  <div className="flex flex-col justify-between rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3.5">
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-xs font-semibold text-[#252923]">
-                          <FileCode2 className="h-4 w-4 text-[#c85f34]" />
+                        <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                          <FileCode2 className="h-4 w-4 text-[var(--accent)]" />
                           双格式 JSON 配置
                         </span>
                         <Badge variant="outline">Zod v2</Badge>
                       </div>
-                      <p className="text-[11px] text-[#6d7169]">
+                      <p className="text-[12px] text-[var(--text-muted)]">
                         「完整工程」打包嵌入素材可再次导入编辑；「布局蓝图」剥离图片仅存标准化样式与坐标参数。
                       </p>
                     </div>
@@ -350,16 +404,16 @@ export function ExportPage() {
                   </div>
 
                   {/* Batch Series ZIP Export */}
-                  <div className="flex flex-col justify-between rounded-[6px] border border-[#e8e6de] bg-[#fbfaf7] p-3.5">
+                  <div className="flex flex-col justify-between rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3.5">
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-xs font-semibold text-[#252923]">
-                          <FolderArchive className="h-4 w-4 text-[#c85f34]" />
+                        <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                          <FolderArchive className="h-4 w-4 text-[var(--accent)]" />
                           系列展板一键打包 (ZIP)
                         </span>
                         <Badge variant="success">批量交付</Badge>
                       </div>
-                      <p className="text-[11px] text-[#6d7169]">
+                      <p className="text-[12px] text-[var(--text-muted)]">
                         打包全部 {currentProject.boards.length} 页 300 DPI PNG、对应 AI 提示词 TXT、布局蓝图与完整工程 JSON。
                       </p>
                     </div>
@@ -391,8 +445,8 @@ export function ExportPage() {
               </TabsContent>
 
               <TabsContent value="prompt" className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[5px] border border-[#e8e6de] bg-[#fbfaf7] px-3 py-2">
-                  <div className="text-[11px] text-[#5a5f56]">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] px-3 py-2">
+                  <div className="text-[12px] text-[var(--text-secondary)]">
                     已同步画布实时数据：{selectedBoard.modules.filter((m) => m.visible).length} 个可见模块 ·{' '}
                     {selectedBoard.widthMm}×{selectedBoard.heightMm}mm
                   </div>
@@ -405,7 +459,7 @@ export function ExportPage() {
                       }
                     >
                       {copiedKey === 'full' ? (
-                        <Check className="h-3 w-3 text-[#4b6657]" />
+                        <Check className="h-3 w-3 text-[var(--success)]" />
                       ) : (
                         <Copy className="h-3 w-3" />
                       )}
@@ -436,7 +490,7 @@ export function ExportPage() {
                   </TabsList>
 
                   <TabsContent value="full">
-                    <pre className="max-h-[380px] overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[#e8e6de] bg-[#fbfaf7] p-3 font-mono text-[11px] leading-relaxed text-[#252923]">
+                    <pre className="max-h-[380px] overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3 font-mono text-[12px] leading-relaxed text-[var(--text-primary)]">
                       {compiledPrompt.fullPrompt}
                     </pre>
                   </TabsContent>
@@ -453,7 +507,7 @@ export function ExportPage() {
                         <Copy className="h-3 w-3" />
                         {copiedKey === 'mj' ? '已复制 MJ 指令' : '复制 MJ / Niji 指令'}
                       </Button>
-                      <pre className="max-h-[360px] overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[#e8e6de] bg-[#fbfaf7] p-3 font-mono text-[11px] leading-relaxed text-[#252923]">
+                      <pre className="max-h-[360px] overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3 font-mono text-[12px] leading-relaxed text-[var(--text-primary)]">
                         {compiledPrompt.midjourneyPrompt}
                       </pre>
                     </div>
@@ -471,7 +525,7 @@ export function ExportPage() {
                         <Copy className="h-3 w-3" />
                         {copiedKey === 'flux' ? '已复制 Flux 区域指令' : '复制 Flux 区域指令'}
                       </Button>
-                      <pre className="max-h-[360px] overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[#e8e6de] bg-[#fbfaf7] p-3 font-mono text-[11px] leading-relaxed text-[#252923]">
+                      <pre className="max-h-[360px] overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3 font-mono text-[12px] leading-relaxed text-[var(--text-primary)]">
                         {compiledPrompt.fluxPrompt}
                       </pre>
                     </div>
@@ -489,7 +543,7 @@ export function ExportPage() {
                         <Copy className="h-3 w-3" />
                         {copiedKey === 'json' ? '已复制 JSON Prompt' : '复制 JSON Prompt'}
                       </Button>
-                      <pre className="max-h-[360px] overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[#e8e6de] bg-[#fbfaf7] p-3 font-mono text-[11px] leading-relaxed text-[#252923]">
+                      <pre className="max-h-[360px] overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3 font-mono text-[12px] leading-relaxed text-[var(--text-primary)]">
                         {compiledPrompt.structuredJsonPrompt}
                       </pre>
                     </div>
@@ -500,10 +554,10 @@ export function ExportPage() {
                       {compiledPrompt.modulePrompts.map((mp) => (
                         <div
                           key={mp.moduleId}
-                          className="rounded-[6px] border border-[#e8e6de] bg-[#fbfaf7] p-2.5"
+                          className="rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-2.5"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-[#252923]">
+                            <span className="text-xs font-semibold text-[var(--text-primary)]">
                               {mp.moduleName}
                             </span>
                             <Button
@@ -512,14 +566,14 @@ export function ExportPage() {
                               onClick={() => void copyText(mp.moduleId, mp.prompt)}
                             >
                               {copiedKey === mp.moduleId ? (
-                                <Check className="h-3 w-3 text-[#4b6657]" />
+                                <Check className="h-3 w-3 text-[var(--success)]" />
                               ) : (
                                 <Copy className="h-3 w-3" />
                               )}
                               复制
                             </Button>
                           </div>
-                          <pre className="mt-1.5 whitespace-pre-wrap font-mono text-[10.5px] leading-relaxed text-[#5a5f56]">
+                          <pre className="mt-1.5 whitespace-pre-wrap font-mono text-[12px] leading-relaxed text-[var(--text-secondary)]">
                             {mp.prompt}
                           </pre>
                         </div>
@@ -528,9 +582,9 @@ export function ExportPage() {
                   </TabsContent>
 
                   <TabsContent value="negative">
-                    <div className="space-y-2 rounded-[6px] border border-[#e8e6de] bg-[#fbfaf7] p-3">
+                    <div className="space-y-2 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium text-[#252923]">
+                        <span className="text-xs font-medium text-[var(--text-primary)]">
                           负面约束（Negative Prompt）
                         </span>
                         <Button
@@ -541,14 +595,14 @@ export function ExportPage() {
                           }
                         >
                           {copiedKey === 'neg' ? (
-                            <Check className="h-3 w-3 text-[#4b6657]" />
+                            <Check className="h-3 w-3 text-[var(--success)]" />
                           ) : (
                             <Copy className="h-3 w-3" />
                           )}
                           复制负面词
                         </Button>
                       </div>
-                      <pre className="whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-[#5a5f56]">
+                      <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed text-[var(--text-secondary)]">
                         {compiledPrompt.negativePrompt}
                       </pre>
                     </div>

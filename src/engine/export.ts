@@ -5,6 +5,7 @@ import {
   MODULE_HEADER_HEIGHT_MM,
 } from '@/engine/canvas';
 import { buildBoardPrompt, buildLayoutBlueprint } from '@/engine/promptBuilder';
+import { ensureBoardFonts } from '@/engine/fontCheck';
 import type { Board } from '@/schemas/board';
 import type { ImageSlot, ModuleInstance, SwatchSlot } from '@/schemas/module';
 import {
@@ -14,6 +15,7 @@ import {
   type Project,
   type Theme,
 } from '@/schemas/project';
+import { getFontStack } from '@/services/fonts';
 import { saveImportedProjectBundle } from '@/services/storage';
 import { resolveImageSlotUrl } from '@/utils/assetResolver';
 import { computeClippedImagePlacement } from '@/utils/image';
@@ -165,8 +167,8 @@ function addImageSlotToGroup(
         width: Math.max(12, sw - 12),
         text: slot.label,
         fontSize: 9.5,
-        fontFamily: mod.style.titleFontFamily,
-        fill: '#8A8D94',
+        fontFamily: getFontStack(mod.style.titleFontFamily),
+        fill: '#6b6e75',
         align: 'center',
       }),
     );
@@ -245,7 +247,7 @@ function addImageSlotToGroup(
         width: Math.max(12, sw - 16),
         text: badgeText,
         fontSize: 8,
-        fontFamily: mod.style.titleFontFamily,
+        fontFamily: getFontStack(mod.style.titleFontFamily),
         fill: '#474A52',
         ellipsis: true,
         wrap: 'none',
@@ -334,7 +336,7 @@ function addModuleToLayer(
           text: mod.name,
           fontSize: titleSizePx,
           fontStyle: 'bold',
-          fontFamily: mod.style.titleFontFamily,
+          fontFamily: getFontStack(mod.style.titleFontFamily),
           fill: mod.style.titleColor,
           ellipsis: true,
           wrap: 'none',
@@ -365,7 +367,7 @@ function addModuleToLayer(
           text: mod.name,
           fontSize: pillFontPx,
           fontStyle: 'bold',
-          fontFamily: mod.style.titleFontFamily,
+          fontFamily: getFontStack(mod.style.titleFontFamily),
           fill: '#FFFFFF',
           ellipsis: true,
           wrap: 'none',
@@ -380,7 +382,7 @@ function addModuleToLayer(
           text: mod.name,
           fontSize: titleSizePx,
           fontStyle: 'bold',
-          fontFamily: mod.style.titleFontFamily,
+          fontFamily: getFontStack(mod.style.titleFontFamily),
           fill: mod.style.titleColor,
           ellipsis: true,
           wrap: 'none',
@@ -423,8 +425,8 @@ function addModuleToLayer(
             text: slot.label,
             fontSize: 7.5,
             fontStyle: 'bold',
-            fontFamily: slot.fontFamily,
-            fill: '#8A8D94',
+            fontFamily: getFontStack(slot.fontFamily),
+            fill: '#6b6e75',
             wrap: 'none',
             ellipsis: true,
           }),
@@ -439,7 +441,7 @@ function addModuleToLayer(
           text: slot.text,
           fontSize: ptToStagePx(slot.fontSizePt),
           fontStyle: slot.fontWeight === '600' || slot.fontWeight === '700' ? 'bold' : 'normal',
-          fontFamily: slot.fontFamily,
+          fontFamily: getFontStack(slot.fontFamily),
           fill: slot.color,
           lineHeight: slot.lineHeight,
           letterSpacing: slot.letterSpacing,
@@ -474,7 +476,7 @@ function addModuleToLayer(
           width: sw,
           text: lines.join('\n'),
           fontSize: 7.2,
-          fontFamily: mod.style.titleFontFamily,
+          fontFamily: getFontStack(mod.style.titleFontFamily),
           fill: '#45484F',
           lineHeight: 1.2,
           ellipsis: true,
@@ -537,6 +539,9 @@ export async function renderBoardToDataUrl(
   const pixelRatio = targetPxW / stageW;
 
   const imageMap = await loadKonvaImagesForBoard(board, assets);
+  // Fonts must be ready before any Konva text is rasterised, otherwise the
+  // export silently falls back to whatever the browser has.
+  await ensureBoardFonts(board, theme);
   const container = document.createElement('div');
   container.style.position = 'fixed';
   container.style.left = '-99999px';
@@ -659,7 +664,7 @@ export async function renderBoardToDataUrl(
           text: board.headerTitle,
           fontSize: ptToStagePx(13),
           fontStyle: 'bold',
-          fontFamily: theme.titleFont,
+          fontFamily: getFontStack(theme.titleFont),
           fill: theme.primaryColor,
         }),
       );
@@ -670,7 +675,7 @@ export async function renderBoardToDataUrl(
           width: boardWpx - marginPx * 2 - mmToStagePx(3),
           text: board.headerSubtitle,
           fontSize: ptToStagePx(7.5),
-          fontFamily: theme.bodyFont,
+          fontFamily: getFontStack(theme.bodyFont),
           fill: theme.mutedTextColor,
           letterSpacing: 1.2,
         }),
