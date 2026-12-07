@@ -23,7 +23,7 @@ interface DomainRule {
 
 const DOMAIN_RULES: DomainRule[] = [
   {
-    keywords: ['文化', '非遗', '朱子', '国潮', '历史', '书院', '古风', '民俗', '博物馆'],
+    keywords: ['文化', '非遗', '文创', '国潮', '历史', '典籍', '古风', '民俗', '博物馆'],
     defaultName: '文脉小使者',
     englishName: 'HERITAGE SPIRIT',
     identity: '传统文化当代转译大使 / 非遗守护 IP',

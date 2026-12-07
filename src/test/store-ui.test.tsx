@@ -1,10 +1,13 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { InspectorPanel } from '@/components/inspector/InspectorPanel';
+import { FontStatusPanel } from '@/components/inspector/FontStatusPanel';
 import { ModuleLibraryPanel } from '@/components/library/ModuleLibraryPanel';
+import { ExportPage } from '@/components/pages/ExportPage';
 import { HomePage } from '@/components/pages/HomePage';
 import { TemplatesPage } from '@/components/pages/TemplatesPage';
 import { WorkbenchPage } from '@/components/pages/WorkbenchPage';
+import { CANVAS_UI_COLORS } from '@/engine/canvas';
 import { BUILTIN_TEMPLATES } from '@/modules/presets/templates';
 import { listProjectAssets } from '@/services/storage';
 import { useEditorStore } from '@/store/editorStore';
@@ -170,7 +173,7 @@ describe('UI Components Integration', () => {
   });
 
   it('mounts full WorkbenchPage with collapsible 3-column panels and switches right-panel tabs cleanly', async () => {
-    await useProjectStore.getState().openProject('proj_sample_huiweng');
+    await useProjectStore.getState().openProject('proj_sample_series');
     render(<WorkbenchPage />);
 
     // All three columns plus the bottom strip render expanded by default.
@@ -200,7 +203,7 @@ describe('UI Components Integration', () => {
   });
 
   it('collapses each side panel to a rail and restores it', async () => {
-    await useProjectStore.getState().openProject('proj_sample_huiweng');
+    await useProjectStore.getState().openProject('proj_sample_series');
     render(<WorkbenchPage />);
 
     fireEvent.click(screen.getByRole('button', { name: '收起模块与素材库' }));
@@ -219,7 +222,7 @@ describe('UI Components Integration', () => {
   });
 
   it('collapses the bottom pages bar to a thin strip and back', async () => {
-    await useProjectStore.getState().openProject('proj_sample_huiweng');
+    await useProjectStore.getState().openProject('proj_sample_series');
     render(<WorkbenchPage />);
 
     fireEvent.click(screen.getByRole('button', { name: '收起系列展板' }));
@@ -229,5 +232,79 @@ describe('UI Components Integration', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '展开系列展板' }));
     expect(screen.getByRole('button', { name: /新增展板/ })).toBeInTheDocument();
+  });
+
+  it('uses concrete hex values for Konva canvas colors rather than CSS variables', () => {
+    for (const color of Object.values(CANVAS_UI_COLORS)) {
+      expect(color).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+  });
+
+  it('renders multi-board font scope switcher in FontStatusPanel', () => {
+    render(
+      <FontStatusPanel
+        report={{
+          ok: true,
+          errorCount: 0,
+          warningCount: 0,
+          usages: [],
+          families: ['Noto Sans SC'],
+          issues: [],
+        }}
+        checking={false}
+        loading={false}
+        onLoadFonts={() => {}}
+        scope="project"
+        boardCount={3}
+        onScopeChange={() => {}}
+      />,
+    );
+    expect(screen.getByText('全部 1 款字体可正常导出（已覆盖 3 页）')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '当前展板' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '全部 3 页' })).toBeInTheDocument();
+  });
+
+  it('checks all boards by default in ExportPage and switches to current board scope', async () => {
+    const project = await useProjectStore
+      .getState()
+      .createNewProject('系列字检测试', '茶灵 IP', 'A3_PORTRAIT');
+    const secondBoard = useProjectStore.getState().addBoard({ title: '第二页' });
+    expect(secondBoard).not.toBeNull();
+    useProjectStore.getState().setActiveBoard(project.boards[0].id);
+
+    // Put an unknown font only on the second board so series check surfaces it while board 1 is clean.
+    const secondTextMod = secondBoard!.modules.find((m) =>
+      m.slots.some((s) => s.type === 'text'),
+    );
+    if (secondTextMod) {
+      const textSlot = secondTextMod.slots.find((s) => s.type === 'text')!;
+      useProjectStore
+        .getState()
+        .updateModuleSlot(secondTextMod.id, textSlot.id, { fontFamily: 'Custom Missing Face' });
+    } else {
+      useProjectStore.getState().setActiveBoard(secondBoard!.id);
+      const added = useProjectStore.getState().addModuleFromDefinition('profile_story', 20, 40);
+      expect(added).not.toBeNull();
+      const textSlot = added!.slots.find((s) => s.type === 'text')!;
+      useProjectStore
+        .getState()
+        .updateModuleSlot(added!.id, textSlot.id, { fontFamily: 'Custom Missing Face' });
+      useProjectStore.getState().setActiveBoard(project.boards[0].id);
+    }
+
+    render(<ExportPage />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('字体「Custom Missing Face」不在内置清单中'),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '当前展板' }));
+    await waitFor(() => {
+      expect(
+        screen.queryByText('字体「Custom Missing Face」不在内置清单中'),
+      ).not.toBeInTheDocument();
+    });
   });
 });

@@ -353,16 +353,22 @@ function projectHasAnyBoundAsset(project: Project): boolean {
   );
 }
 
+const CANONICAL_SAMPLE_PROJECT_ID = 'proj_sample_series';
+
 function isLegacySampleProject(project: Project): boolean {
   return (
+    project.id === CANONICAL_SAMPLE_PROJECT_ID ||
     project.id === 'proj_sample_huiweng' ||
+    project.name.includes('云小墨') ||
     project.name.includes('小晦翁') ||
-    project.themePrompt.includes('小晦翁')
+    project.name.includes('朱子') ||
+    project.themePrompt.includes('小晦翁') ||
+    project.themePrompt.includes('朱子')
   );
 }
 
 /**
- * Restore or freshly seed the canonical built-in 5-board "小晦翁" v2 sample project
+ * Restore or freshly seed the canonical built-in 5-board "云小墨" v2 sample project
  * along with its 22 SVG assets in IndexedDB.
  */
 export async function restoreBuiltInSampleProject(): Promise<{
@@ -386,23 +392,34 @@ export async function ensureSeededDatabase(): Promise<Project[]> {
     const existing = await listStoredProjects();
     if (existing.length > 0) {
       let mutated = false;
-      const upgradedSampleExists = existing.some(
-        (p) => p.id === 'proj_sample_huiweng',
+      let upgradedSampleExists = existing.some(
+        (p) => p.id === CANONICAL_SAMPLE_PROJECT_ID,
       );
 
       for (const proj of existing) {
         const assets = await listProjectAssets(proj.id);
         const isSample = isLegacySampleProject(proj);
 
-        if (isSample && proj.id !== 'proj_sample_huiweng' && assets.length === 0 && !proj.masterAssetId && !upgradedSampleExists) {
-          // Upgrade pre-v2 random-ID sample project in place to v2 canonical sample + 22 assets
-          await restoreBuiltInSampleProject();
+        if (
+          isSample &&
+          proj.id !== CANONICAL_SAMPLE_PROJECT_ID &&
+          ((assets.length === 0 && !proj.masterAssetId) ||
+            proj.id === 'proj_sample_huiweng' ||
+            (!proj.name.endsWith('（副本）') &&
+              (proj.name.includes('小晦翁') || proj.name.includes('朱子'))))
+        ) {
+          // Upgrade legacy / former sample IDs in place to canonical v2 sample + 22 assets
+          if (!upgradedSampleExists) {
+            await restoreBuiltInSampleProject();
+            upgradedSampleExists = true;
+          }
+          await db.assets.where('projectId').equals(proj.id).delete();
           await db.projects.delete(proj.id);
           mutated = true;
           continue;
         }
 
-        if (isSample && proj.id === 'proj_sample_huiweng') {
+        if (isSample && proj.id === CANONICAL_SAMPLE_PROJECT_ID) {
           if (assets.length === 0) {
             if (!projectHasAnyBoundAsset(proj) || !proj.masterAssetId) {
               await restoreBuiltInSampleProject();

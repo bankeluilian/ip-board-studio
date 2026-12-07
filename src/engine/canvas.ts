@@ -19,6 +19,16 @@ export interface SlotRectMm {
 export const MODULE_HEADER_HEIGHT_MM = 9.5;
 
 /**
+ * Canvas 2D (`Konva`) cannot resolve CSS `var(--...)` custom properties; keep
+ * concrete hex values aligned with `src/index.css` neutral tokens.
+ */
+export const CANVAS_UI_COLORS = {
+  ink: '#17191c',
+  secondary: '#4a4f57',
+  muted: '#636872',
+} as const;
+
+/**
  * Estimate CJK + ASCII pill badge width in pixels so mixed titles fit snugly inside header pills.
  */
 export function computeHeaderPillWidthPx(

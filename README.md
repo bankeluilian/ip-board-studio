@@ -73,7 +73,7 @@ src/
 │   ├── merchandise/  # 06 文创衍生（含徽章/挂件轮廓遮罩）
 │   ├── branding/     # 07 品牌应用
 │   ├── custom/       # 08 自定义模块
-│   └── presets/      # 8 套内置视觉主题、8 大分类可编辑模板、小晦翁 5 页系列示例工程
+│   └── presets/      # 8 套内置视觉主题、8 大分类可编辑模板、云小墨 5 页系列示例工程
 ├── schemas/          # Zod v4 模型（Project / Board / Module / Asset / Theme / Template / Bundle）
 ├── services/
 │   ├── aiConfig.ts        # BYOK 远程大模型配置与连通测试（localStorage）

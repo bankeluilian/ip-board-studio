@@ -206,16 +206,16 @@ export function createProjectFromTemplate(
 }
 
 /**
- * Rich 5-board sample project ("朱子文化少年IP「小晦翁」")
+ * Rich 5-board sample project ("原创国潮少年 IP「云小墨」")
  * ImageSlots strictly reference Asset IDs stored in IndexedDB `assets` table.
  */
 export function createSampleSeriesProject(): Project {
   const now = Date.now();
-  const projectId = 'proj_sample_huiweng';
+  const projectId = 'proj_sample_series';
   const theme: Theme = {
     ...BUILTIN_THEMES[0],
     id: createId('theme'),
-    name: '朱子书院 · 暖灰赤陶规范',
+    name: '东方潮玩 · 暖灰赤陶规范',
   };
 
   const b1Id = createId('board');
@@ -243,7 +243,7 @@ export function createSampleSeriesProject(): Project {
     showSafeMargin: true,
     snapEnabled: true,
     showBoardHeader: true,
-    headerTitle: '小晦翁 · XIAO HUIWENG IP SPECIFICATION',
+    headerTitle: '云小墨 · YUN XIAOMO IP SPECIFICATION',
     headerSubtitle: 'BOARD 01 · BASE CHARACTER & TURNAROUND',
     decorativeStyle: theme.decorativeStyle,
     modules: [
@@ -254,9 +254,9 @@ export function createSampleSeriesProject(): Project {
         ...m,
         slots: m.slots.map((s, i) =>
           s.type === 'text' && i === 0
-            ? { ...s, text: '小晦翁 · XIAO HUIWENG' }
+            ? { ...s, text: '云小墨 · YUN XIAOMO' }
             : s.type === 'text' && i === 1
-              ? { ...s, text: '书院文化守护少年 / 非遗文创大使' }
+              ? { ...s, text: '原创文化潮玩 IP / 品牌联名大使' }
               : s,
         ),
       })),
@@ -480,14 +480,14 @@ export function createSampleSeriesProject(): Project {
 
   return {
     id: projectId,
-    name: '朱子文化少年 IP「小晦翁」系列展板',
-    themePrompt: '朱子文化 IP 设计：书院少年「小晦翁」形象、表情、文创及文旅空间应用',
+    name: '原创国潮少年 IP「云小墨」系列展板',
+    themePrompt: '原创国潮 IP 设计：潮玩少年「云小墨」形象、表情、文创及品牌空间应用',
     description: '五联完整系列展板示例（基础形象 / 表情动作 / 文创产品 / 品牌应用 / 文化叙事）',
     ipProfile: {
-      characterName: '小晦翁',
-      englishName: 'XIAO HUIWENG',
-      identity: '书院文化守护少年 / 非遗文创大使',
-      tagline: '凝聚朱子书院飞檐与竹简印章元素，用当代潮玩语言传承格物致知精神',
+      characterName: '云小墨',
+      englishName: 'YUN XIAOMO',
+      identity: '原创文化潮玩 IP / 品牌联名大使',
+      tagline: '融合东方建筑轮廓与现代几何语言，打造兼具辨识度与文创延展力的原创 IP',
       primaryColors: ['#D46B2C', '#263440', '#F3EDE2'],
     },
     masterAssetId: 'asset_sample_hero',

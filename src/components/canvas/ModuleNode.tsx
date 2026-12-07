@@ -1,6 +1,7 @@
 import type Konva from 'konva';
 import { Circle, Group, Image as KonvaImage, Line, Rect, Text } from 'react-konva';
 import {
+  CANVAS_UI_COLORS,
   computeHeaderPillWidthPx,
   computeModuleSlotRects,
   MODULE_HEADER_HEIGHT_MM,
@@ -251,7 +252,7 @@ function ImageSlotRenderer({
             text={slot.caption || slot.label}
             fontSize={7.8}
             fontFamily={fontFamily}
-            fill="var(--text-secondary)"
+            fill={CANVAS_UI_COLORS.secondary}
             ellipsis
             wrap="none"
           />
@@ -531,7 +532,7 @@ export function ModuleNode({
                     fontSize={7.5}
                     fontStyle="bold"
                     fontFamily={getFontStack(slot.fontFamily)}
-                    fill="var(--text-muted)"
+                    fill={CANVAS_UI_COLORS.muted}
                     wrap="none"
                     ellipsis
                   />
@@ -633,7 +634,7 @@ export function ModuleNode({
       {/* Lock & Group indicators */}
       {module.locked && (
         <Group x={w - 22} y={4} listening={false}>
-          <Rect width={18} height={13} fill="var(--text-primary)" opacity={0.78} cornerRadius={2} />
+          <Rect width={18} height={13} fill={CANVAS_UI_COLORS.ink} opacity={0.78} cornerRadius={2} />
           <Text width={18} y={2.5} align="center" text="锁" fontSize={8} fill="#FFFFFF" />
         </Group>
       )}

@@ -17,8 +17,13 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Group, Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva';
-import { computeFitZoom, computeModuleSlotRects } from '@/engine/canvas';
+import {
+  CANVAS_UI_COLORS,
+  computeFitZoom,
+  computeModuleSlotRects,
+} from '@/engine/canvas';
 import { boxesOverlap } from '@/engine/collision';
+import { ensureBoardFonts } from '@/engine/fontCheck';
 import {
   computeSmartSnap,
   snapResizeEdgeMm,
@@ -106,6 +111,7 @@ export function BoardCanvas({
   const setGuides = useEditorStore((s) => s.setGuides);
   const clearGuides = useEditorStore((s) => s.clearGuides);
   const setStyleClipboard = useEditorStore((s) => s.setStyleClipboard);
+  const bumpFontEpoch = useEditorStore((s) => s.bumpFontEpoch);
 
   const updateModulesBatch = useProjectStore((s) => s.updateModulesBatch);
   const updateModule = useProjectStore((s) => s.updateModule);
@@ -206,6 +212,43 @@ export function BoardCanvas({
   useEffect(() => {
     fitBoard();
   }, [board.id, board.widthMm, board.heightMm, fitVersion, fitBoard]);
+
+  // Load bundled fonts referenced by the active board on open / text edit so
+  // Konva never stays stuck on fallback faces until FontSelect is opened.
+  const boardFontSignature = useMemo(() => {
+    const parts = [
+      board.id,
+      board.showBoardHeader ? `${theme.titleFont}:${board.headerTitle}|${theme.bodyFont}:${board.headerSubtitle}` : '',
+    ];
+    for (const mod of board.modules) {
+      if (!mod.visible) continue;
+      parts.push(`${mod.style.titleFontFamily}:${mod.name}`);
+      for (const slot of mod.slots) {
+        if (slot.type === 'text') {
+          parts.push(`${slot.fontFamily}:${slot.fontWeight}:${slot.text}`);
+        } else if (slot.type === 'image') {
+          parts.push(slot.caption || slot.label);
+        } else if (slot.type === 'swatch') {
+          parts.push(`${slot.name}${slot.cmyk ?? ''}${slot.usage ?? ''}`);
+        }
+      }
+    }
+    return parts.join('\u0000');
+  }, [board, theme]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.fonts) return;
+    let cancelled = false;
+    void ensureBoardFonts(board, theme).then(() => {
+      if (!cancelled) bumpFontEpoch();
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Depend on the extracted text/font signature so dragging or resizing modules
+    // never re-triggers font loading.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boardFontSignature, bumpFontEpoch]);
 
   // A web font finishing its load does not change any props, so Konva would
   // keep the fallback glyphs on screen until the next interaction.
@@ -876,7 +919,7 @@ export function BoardCanvas({
               width={boardWpx}
               height={boardHpx}
               fill={board.backgroundColor}
-              shadowColor="var(--text-primary)"
+              shadowColor={CANVAS_UI_COLORS.ink}
               shadowBlur={24}
               shadowOpacity={0.14}
               shadowOffsetY={6}
@@ -967,7 +1010,7 @@ export function BoardCanvas({
                 y={marginPx}
                 width={Math.max(10, boardWpx - marginPx * 2)}
                 height={Math.max(10, boardHpx - marginPx * 2)}
-                stroke="var(--text-muted)"
+                stroke={CANVAS_UI_COLORS.muted}
                 strokeOpacity={0.48}
                 strokeWidth={1 / Math.max(zoom, 0.3)}
                 dash={[5 / Math.max(zoom, 0.3), 4 / Math.max(zoom, 0.3)]}
@@ -990,7 +1033,7 @@ export function BoardCanvas({
                   <Line
                     key={idx}
                     points={pts}
-                    stroke="var(--text-primary)"
+                    stroke={CANVAS_UI_COLORS.ink}
                     strokeWidth={0.8 / Math.max(zoom, 0.3)}
                   />
                 ))}

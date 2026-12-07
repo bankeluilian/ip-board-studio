@@ -90,7 +90,7 @@ export function ProjectsPage({ onOpenNewProject }: ProjectsPageProps) {
                 clearSelection();
                 setRoute('workbench');
               }}
-              title="恢复或更新内置 5 页「小晦翁」v2 示例工程与 22 份矢量素材"
+              title="恢复或更新内置 5 页「云小墨」v2 示例工程与 22 份矢量素材"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               重置内置示例

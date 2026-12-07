@@ -20,7 +20,10 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { FontStatusPanel } from '@/components/inspector/FontStatusPanel';
+import {
+  FontStatusPanel,
+  type FontCheckScope,
+} from '@/components/inspector/FontStatusPanel';
 import {
   ensureProjectFonts,
   type FontCheckReport,
@@ -55,6 +58,7 @@ export function ExportPage() {
     report: FontCheckReport;
   } | null>(null);
   const [fontLoading, setFontLoading] = useState(false);
+  const [fontScope, setFontScope] = useState<FontCheckScope>('project');
 
   const selectedBoard = useMemo(() => {
     if (!currentProject) return null;
@@ -97,33 +101,38 @@ export function ExportPage() {
     previewData && previewData.key === previewKey ? previewData.url : null;
   const renderingPreview = Boolean(previewKey && !previewUrl);
 
-  // Load the fonts this board needs, then report. Loading is required anyway
-  // for the preview render below, so a passive check would only report
-  // "not loaded yet" while the faces are still in flight.
+  const boardCount = currentProject?.boards.length ?? 0;
+  const effectiveFontScope: FontCheckScope =
+    boardCount > 1 ? fontScope : 'board';
+  const targetCheckBoard =
+    effectiveFontScope === 'board' ? (selectedBoard ?? undefined) : undefined;
+
+  // Load the fonts needed by the chosen scope (all boards by default in a
+  // multi-board series so batch PDF/ZIP exports never hit unloaded faces).
   const fontKey =
     currentProject && selectedBoard
-      ? `${currentProject.id}:${selectedBoard.id}:${currentProject.updatedAt}`
+      ? `${currentProject.id}:${effectiveFontScope}:${selectedBoard.id}:${currentProject.updatedAt}`
       : '';
 
   useEffect(() => {
-    if (!fontKey || !currentProject || !selectedBoard) return;
+    if (!fontKey || !currentProject) return;
     let cancelled = false;
-    void ensureProjectFonts(currentProject, selectedBoard).then((report) => {
+    void ensureProjectFonts(currentProject, targetCheckBoard).then((report) => {
       if (!cancelled) setFontState({ key: fontKey, report });
     });
     return () => {
       cancelled = true;
     };
-  }, [fontKey, currentProject, selectedBoard]);
+  }, [fontKey, currentProject, targetCheckBoard]);
 
   const fontReport = fontState?.key === fontKey ? fontState.report : null;
   const fontChecking = Boolean(fontKey) && fontReport === null;
 
   const handleLoadFonts = async () => {
-    if (!currentProject || !selectedBoard) return;
+    if (!currentProject) return;
     setFontLoading(true);
     try {
-      const report = await ensureProjectFonts(currentProject, selectedBoard);
+      const report = await ensureProjectFonts(currentProject, targetCheckBoard);
       setFontState({ key: fontKey, report });
     } finally {
       setFontLoading(false);
@@ -202,6 +211,9 @@ export function ExportPage() {
           checking={fontChecking}
           loading={fontLoading}
           onLoadFonts={() => void handleLoadFonts()}
+          scope={effectiveFontScope}
+          boardCount={boardCount}
+          onScopeChange={setFontScope}
         />
 
         {/* items-start stops the right column from stretching to the preview's
@@ -249,6 +261,11 @@ export function ExportPage() {
               </TabsList>
 
               <TabsContent value="export" className="space-y-4">
+                {fontReport && fontReport.errorCount > 0 && (
+                  <div className="rounded-[6px] border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3 py-2 text-[12px] text-[var(--danger)]">
+                    当前存在 {fontReport.errorCount} 项阻断级字体问题（未加载完成或回退亦缺字），建议先处理上方字体提示后再导出成品。
+                  </div>
+                )}
                 <div className="grid gap-3 sm:grid-cols-2">
                   {/* PNG Export */}
                   <div className="flex flex-col justify-between rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3.5">

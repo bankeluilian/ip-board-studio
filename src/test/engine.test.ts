@@ -239,7 +239,7 @@ describe('AI Services & Asset-Separated IndexedDB Storage', () => {
     const rewritten = applyTopicRewriteToModule(inst, plan);
     const firstText = rewritten.slots[0];
     expect(firstText.type === 'text' && firstText.text).toContain(plan.characterName);
-    expect(firstText.type === 'text' && firstText.text).not.toContain('小晦翁');
+    expect(firstText.type === 'text' && firstText.text).not.toContain('云小墨');
   });
 
   it('runs AI layout service across all 4 schemes cleanly', async () => {
@@ -303,7 +303,7 @@ describe('AI Services & Asset-Separated IndexedDB Storage', () => {
 
     const migrated = await ensureSeededDatabase();
     expect(migrated).toHaveLength(1);
-    expect(migrated[0].id).toBe('proj_sample_huiweng');
+    expect(migrated[0].id).toBe('proj_sample_series');
     expect(migrated[0].masterAssetId).toBe('asset_sample_hero');
 
     const assets = await listProjectAssets(migrated[0].id);
@@ -312,6 +312,22 @@ describe('AI Services & Asset-Separated IndexedDB Storage', () => {
       (s) => s.type === 'image',
     );
     expect(heroSlot?.type === 'image' && heroSlot.assetId).toBe('asset_sample_hero');
+
+    // Also verify former 'proj_sample_huiweng' and older random-ID Zhuzi samples upgrade cleanly
+    await db.projects.clear();
+    await db.assets.clear();
+    const oldSample = createSampleSeriesProject();
+    oldSample.id = 'proj_sample_huiweng';
+    oldSample.name = '朱子文化少年 IP「小晦翁」系列展板';
+    const olderDuplicate = createSampleSeriesProject();
+    olderDuplicate.id = 'proj_older_seed_1';
+    olderDuplicate.name = '朱子文化少年 IP「小晦翁」系列展板';
+    await db.projects.bulkPut([oldSample, olderDuplicate]);
+    const upgraded = await ensureSeededDatabase();
+    expect(upgraded).toHaveLength(1);
+    expect(upgraded[0].id).toBe('proj_sample_series');
+    expect(upgraded[0].name).toContain('云小墨');
+    expect(upgraded[0].name).not.toContain('朱子');
   });
 
   it('places cover and sub-cropped images cleanly inside slot clip without Konva crop offsets', () => {

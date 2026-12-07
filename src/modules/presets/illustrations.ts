@@ -50,7 +50,7 @@ export const SAMPLE_SVGS = {
       <rect x="206" y="274" width="28" height="44" rx="4" fill="#C99E52" stroke="#2A3B47" stroke-width="2.5"/>
       <line x1="214" y1="286" x2="226" y2="286" stroke="#2A3B47" stroke-width="2"/>
       <line x1="214" y1="296" x2="226" y2="296" stroke="#2A3B47" stroke-width="2"/>
-      <text x="160" y="376" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#6E7178" letter-spacing="2">XIAO HUIWENG · HERO</text>
+      <text x="160" y="376" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#6E7178" letter-spacing="2">YUN XIAOMO · HERO</text>
     </svg>
   `),
   turnFront: svgToDataUrl(`
@@ -229,7 +229,7 @@ export interface SampleAssetEntry {
 }
 
 export const SAMPLE_ASSET_ENTRIES: SampleAssetEntry[] = [
-  { id: 'asset_sample_hero', name: '小晦翁_主视觉立绘.svg', category: 'master', isMasterLocked: true, dataUrl: SAMPLE_SVGS.heroMascot, width: 320, height: 400 },
+  { id: 'asset_sample_hero', name: '云小墨_主视觉立绘.svg', category: 'master', isMasterLocked: true, dataUrl: SAMPLE_SVGS.heroMascot, width: 320, height: 400 },
   { id: 'asset_sample_turn_f', name: '三视图_正面.svg', category: 'turnaround', isMasterLocked: false, dataUrl: SAMPLE_SVGS.turnFront, width: 180, height: 240 },
   { id: 'asset_sample_turn_s', name: '三视图_侧面.svg', category: 'turnaround', isMasterLocked: false, dataUrl: SAMPLE_SVGS.turnSide, width: 180, height: 240 },
   { id: 'asset_sample_turn_b', name: '三视图_背面.svg', category: 'turnaround', isMasterLocked: false, dataUrl: SAMPLE_SVGS.turnBack, width: 180, height: 240 },

@@ -2,11 +2,16 @@ import { AlertTriangle, CheckCircle2, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { FontCheckReport, FontIssue } from '@/engine/fontCheck';
 
+export type FontCheckScope = 'board' | 'project';
+
 interface FontStatusPanelProps {
   report: FontCheckReport | null;
   checking: boolean;
   loading: boolean;
   onLoadFonts: () => void;
+  scope?: FontCheckScope;
+  boardCount?: number;
+  onScopeChange?: (scope: FontCheckScope) => void;
 }
 
 const MAX_LISTED_USAGES = 4;
@@ -64,6 +69,9 @@ export function FontStatusPanel({
   checking,
   loading,
   onLoadFonts,
+  scope = 'board',
+  boardCount = 1,
+  onScopeChange,
 }: FontStatusPanelProps) {
   if (!report) {
     return (
@@ -104,22 +112,53 @@ export function FontStatusPanel({
           <span className="text-[12px] text-[var(--text-muted)]">
             {hasIssues
               ? `${report.errorCount} 个阻断问题 · ${report.warningCount} 个提示`
-              : `全部 ${report.families.length} 款字体可正常导出`}
+              : scope === 'project' && boardCount > 1
+                ? `全部 ${report.families.length} 款字体可正常导出（已覆盖 ${boardCount} 页）`
+                : `全部 ${report.families.length} 款字体可正常导出`}
           </span>
         </div>
-        <Button
-          variant="outline"
-          size="xs"
-          disabled={busy}
-          onClick={onLoadFonts}
-        >
-          {busy ? (
-            <Loader2 className="h-3 w-3 animate-spin" />
-          ) : (
-            <RefreshCw className="h-3 w-3" />
+        <div className="flex flex-wrap items-center gap-1.5">
+          {boardCount > 1 && onScopeChange && (
+            <div
+              role="group"
+              aria-label="字体检查范围"
+              className="inline-flex rounded-[6px] border border-[var(--border-default)] bg-white p-0.5"
+            >
+              {(
+                [
+                  ['board', '当前展板'],
+                  ['project', `全部 ${boardCount} 页`],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => onScopeChange(value)}
+                  className={`rounded-[4px] px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                    scope === value
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           )}
-          {loading ? '加载中…' : '加载字体并重新检查'}
-        </Button>
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={busy}
+            onClick={onLoadFonts}
+          >
+            {busy ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3 w-3" />
+            )}
+            {loading ? '加载中…' : '加载字体并重新检查'}
+          </Button>
+        </div>
       </div>
 
       {report.families.length > 0 && (
