@@ -1,0 +1,1229 @@
+import { create } from 'zustand';
+import {
+  alignModules,
+  distributeModules,
+  reorderModuleZIndex,
+} from '@/engine/canvas';
+import { clampRectToBoard, findNonOverlappingSpot } from '@/engine/collision';
+import {
+  canRedo,
+  canUndo,
+  createHistory,
+  pushHistory,
+  redoHistory,
+  undoHistory,
+  type HistoryState,
+} from '@/engine/history';
+import { getModuleDefinition, instantiateModule } from '@/modules';
+import {
+  createBlankBoard,
+  createEmptyProject,
+  createProjectFromTemplate,
+} from '@/modules/presets/samples';
+import { BUILTIN_TEMPLATES, cloneModulesWithNewIds } from '@/modules/presets/templates';
+import {
+  buildTeaTemplateAssetsForProject,
+  modulesUseTeaTemplateAssets,
+  scopeTeaAssetId,
+} from '@/modules/presets/teaIllustrations';
+import type { Board } from '@/schemas/board';
+import type { ModuleInstance, ModuleSlot } from '@/schemas/module';
+import type {
+  Asset,
+  AssetCategory,
+  IPProfile,
+  Project,
+  Template,
+  Theme,
+} from '@/schemas/project';
+import {
+  deleteCustomTemplate,
+  deleteStoredAsset,
+  deleteStoredProject,
+  duplicateStoredProject,
+  ensureSeededDatabase,
+  listCustomTemplates,
+  listProjectAssets,
+  listStoredProjects,
+  restoreBuiltInSampleProject,
+  saveCustomTemplate,
+  saveStoredAsset,
+  saveStoredAssetsBulk,
+  saveStoredProject,
+  updateStoredAsset,
+} from '@/services/storage';
+import { registerAssetsInCache } from '@/utils/assetResolver';
+import type { AlignDirection, DistributeAxis } from '@/utils/geometry';
+import { createId } from '@/utils/id';
+import { analyzeImagePaletteAndWhitespace } from '@/utils/image';
+import { BOARD_SIZE_PRESETS, type BoardSizePreset } from '@/utils/units';
+
+export type SaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
+
+interface ProjectSnapshot {
+  boards: Board[];
+  activeBoardId: string;
+  theme: Theme;
+  ipProfile: IPProfile;
+  masterAssetId?: string;
+}
+
+interface MutationOptions {
+  recordHistory?: boolean;
+  debounceHistoryMs?: number;
+}
+
+interface ProjectStoreState {
+  initialized: boolean;
+  projects: Project[];
+  currentProject: Project | null;
+  assets: Asset[];
+  customTemplates: Template[];
+  history: HistoryState<ProjectSnapshot> | null;
+  saveStatus: SaveStatus;
+  lastSavedAt: number | null;
+  saveError: string | null;
+
+  initialize: () => Promise<void>;
+  openProject: (projectId: string) => Promise<void>;
+  createNewProject: (
+    name: string,
+    themePrompt?: string,
+    sizePreset?: BoardSizePreset,
+  ) => Promise<Project>;
+  createFromTemplate: (template: Template, projectName?: string) => Promise<Project>;
+  importProjectBundle: (project: Project, assets: Asset[]) => Promise<Project>;
+  restoreSampleProject: () => Promise<Project>;
+  renameProject: (projectId: string, name: string) => Promise<void>;
+  deleteProject: (projectId: string) => Promise<void>;
+  duplicateProject: (projectId: string) => Promise<Project | null>;
+  updateProjectMeta: (patch: Partial<Pick<Project, 'name' | 'themePrompt' | 'description'>>) => void;
+  updateIpProfile: (patch: Partial<IPProfile>, syncToBoards?: boolean) => void;
+
+  // Board management
+  setActiveBoard: (boardId: string) => void;
+  addBoard: (options?: { title?: string; role?: string }) => Board | null;
+  duplicateBoard: (boardId: string) => Board | null;
+  deleteBoard: (boardId: string) => void;
+  renameBoard: (boardId: string, title: string, role?: string) => void;
+  reorderBoards: (orderedIds: string[]) => void;
+  replaceProjectBoards: (boards: Board[], activeBoardId?: string) => void;
+  updateBoardSettings: (patch: Partial<Board>, debounceHistory?: boolean) => void;
+  updateBoardSize: (preset: BoardSizePreset, customW?: number, customH?: number) => void;
+
+  // Theme management
+  updateTheme: (patch: Partial<Theme>, applyToAllBoards?: boolean, debounceHistory?: boolean) => void;
+  applyThemeToAllBoards: (theme?: Theme) => void;
+
+  // Module mutations
+  addModuleFromDefinition: (
+    definitionId: string,
+    xMm?: number,
+    yMm?: number,
+  ) => ModuleInstance | null;
+  addModulesBatch: (definitionIds: string[]) => ModuleInstance[];
+  updateModule: (
+    moduleId: string,
+    patch: Partial<ModuleInstance>,
+    opts?: MutationOptions,
+  ) => void;
+  updateModulesBatch: (updates: Array<{ id: string; patch: Partial<ModuleInstance> }>) => void;
+  updateModuleSlot: (
+    moduleId: string,
+    slotId: string,
+    patch: Partial<ModuleSlot>,
+    opts?: MutationOptions,
+  ) => void;
+  replaceBoardModules: (modules: ModuleInstance[]) => void;
+  deleteModules: (ids: string[]) => void;
+  duplicateModules: (ids: string[]) => string[];
+  pasteModules: (modules: ModuleInstance[]) => string[];
+  toggleLockModules: (ids: string[]) => void;
+  groupModules: (ids: string[]) => void;
+  ungroupModules: (ids: string[]) => void;
+  alignSelected: (ids: string[], direction: AlignDirection) => void;
+  distributeSelected: (ids: string[], axis: DistributeAxis) => void;
+  reorderZIndex: (ids: string[], action: 'front' | 'back' | 'forward' | 'backward') => void;
+  applyTemplateToActiveBoard: (template: Template) => void;
+
+  // Assets & Master Lock
+  addAsset: (
+    asset: Omit<Asset, 'id' | 'projectId' | 'createdAt' | 'isMasterLocked' | 'category'> & {
+      category?: AssetCategory;
+      isMasterLocked?: boolean;
+    },
+  ) => Promise<Asset | null>;
+  updateAssetTag: (assetId: string, category: AssetCategory) => Promise<void>;
+  setMasterAsset: (assetId: string | undefined) => Promise<void>;
+  extractPaletteFromMaster: (assetId: string) => Promise<void>;
+  removeAsset: (assetId: string) => Promise<void>;
+
+  // Custom Templates
+  saveCurrentBoardAsTemplate: (
+    name: string,
+    category: Template['category'],
+    description: string,
+  ) => Promise<Template | null>;
+  removeCustomTemplate: (id: string) => Promise<void>;
+
+  // History & persistence
+  undo: () => void;
+  redo: () => void;
+  canUndo: () => boolean;
+  canRedo: () => boolean;
+  saveNow: () => Promise<void>;
+}
+
+let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let historyCoalesceTimer: ReturnType<typeof setTimeout> | null = null;
+let initPromise: Promise<void> | null = null;
+
+function takeSnapshot(project: Project): ProjectSnapshot {
+  return {
+    boards: structuredClone(project.boards),
+    activeBoardId: project.activeBoardId,
+    theme: structuredClone(project.theme),
+    ipProfile: structuredClone(project.ipProfile),
+    masterAssetId: project.masterAssetId,
+  };
+}
+
+function getActiveBoardFromProject(project: Project | null): Board | null {
+  if (!project) return null;
+  return project.boards.find((b) => b.id === project.activeBoardId) ?? project.boards[0] ?? null;
+}
+
+export const useProjectStore = create<ProjectStoreState>((set, get) => {
+  const scheduleAutoSave = () => {
+    set({ saveStatus: 'dirty' });
+    if (autoSaveTimer) clearTimeout(autoSaveTimer);
+    autoSaveTimer = setTimeout(() => {
+      void get().saveNow();
+    }, 800);
+  };
+
+  const commitProjectMutation = (
+    mutator: (project: Project) => Project,
+    opts: MutationOptions = {},
+  ) => {
+    const { currentProject, projects, history } = get();
+    if (!currentProject) return;
+
+    const recordHistory = opts.recordHistory ?? true;
+    const debounceHistoryMs = opts.debounceHistoryMs ?? 0;
+
+    const updated = {
+      ...mutator(currentProject),
+      updatedAt: Date.now(),
+    };
+
+    const nextProjects = projects.map((p) => (p.id === updated.id ? updated : p));
+
+    if (!recordHistory || !history) {
+      set({ currentProject: updated, projects: nextProjects });
+      scheduleAutoSave();
+      return;
+    }
+
+    if (debounceHistoryMs > 0) {
+      set({ currentProject: updated, projects: nextProjects });
+      if (historyCoalesceTimer) clearTimeout(historyCoalesceTimer);
+      historyCoalesceTimer = setTimeout(() => {
+        const latest = get().currentProject;
+        const h = get().history;
+        if (latest && h) {
+          set({ history: pushHistory(h, takeSnapshot(latest)) });
+        }
+        historyCoalesceTimer = null;
+      }, debounceHistoryMs);
+    } else {
+      if (historyCoalesceTimer) {
+        clearTimeout(historyCoalesceTimer);
+        historyCoalesceTimer = null;
+      }
+      set({
+        currentProject: updated,
+        projects: nextProjects,
+        history: pushHistory(history, takeSnapshot(updated)),
+      });
+    }
+
+    scheduleAutoSave();
+  };
+
+  const mutateActiveBoard = (
+    mutator: (board: Board, project: Project) => Board,
+    opts: MutationOptions = {},
+  ) => {
+    commitProjectMutation((project) => {
+      const board = getActiveBoardFromProject(project);
+      if (!board) return project;
+      const nextBoard = mutator(board, project);
+      return {
+        ...project,
+        boards: project.boards.map((b) => (b.id === board.id ? nextBoard : b)),
+      };
+    }, opts);
+  };
+
+  return {
+    initialized: false,
+    projects: [],
+    currentProject: null,
+    assets: [],
+    customTemplates: [],
+    history: null,
+    saveStatus: 'idle',
+    lastSavedAt: null,
+    saveError: null,
+
+    initialize: async () => {
+      if (get().initialized) return;
+      if (initPromise) return initPromise;
+      initPromise = (async () => {
+        const [projects, customTemplates] = await Promise.all([
+          ensureSeededDatabase(),
+          listCustomTemplates(),
+        ]);
+        const first = projects[0] ?? null;
+        const assets = first ? await listProjectAssets(first.id) : [];
+        registerAssetsInCache(assets);
+        set({
+          initialized: true,
+          projects,
+          currentProject: first,
+          assets,
+          customTemplates,
+          history: first ? createHistory(takeSnapshot(first)) : null,
+          saveStatus: 'saved',
+          lastSavedAt: first?.updatedAt ?? Date.now(),
+        });
+      })();
+      try {
+        await initPromise;
+      } finally {
+        initPromise = null;
+      }
+    },
+
+    openProject: async (projectId) => {
+      const target = get().projects.find((p) => p.id === projectId);
+      if (!target) return;
+      const assets = await listProjectAssets(target.id);
+      registerAssetsInCache(assets);
+      set({
+        currentProject: target,
+        assets,
+        history: createHistory(takeSnapshot(target)),
+        saveStatus: 'saved',
+        lastSavedAt: target.updatedAt,
+      });
+    },
+
+    createNewProject: async (name, themePrompt, sizePreset = 'A3_PORTRAIT') => {
+      const project = createEmptyProject(name, themePrompt, sizePreset);
+      await saveStoredProject(project);
+      set((state) => ({
+        projects: [project, ...state.projects],
+        currentProject: project,
+        assets: [],
+        history: createHistory(takeSnapshot(project)),
+        saveStatus: 'saved',
+        lastSavedAt: Date.now(),
+      }));
+      return project;
+    },
+
+    createFromTemplate: async (template, projectName) => {
+      const project = createProjectFromTemplate(template, projectName);
+      const teaAssets = modulesUseTeaTemplateAssets(template.modules)
+        ? buildTeaTemplateAssetsForProject(project.id)
+        : [];
+      if (teaAssets.length > 0) {
+        await saveStoredAssetsBulk(teaAssets);
+      }
+      await saveStoredProject(project);
+      set((state) => ({
+        projects: [project, ...state.projects],
+        currentProject: project,
+        assets: teaAssets,
+        history: createHistory(takeSnapshot(project)),
+        saveStatus: 'saved',
+        lastSavedAt: Date.now(),
+      }));
+      return project;
+    },
+
+    importProjectBundle: async (project, assets) => {
+      registerAssetsInCache(assets);
+      set((state) => ({
+        projects: [project, ...state.projects],
+        currentProject: project,
+        assets,
+        history: createHistory(takeSnapshot(project)),
+        saveStatus: 'saved',
+        lastSavedAt: Date.now(),
+      }));
+      return project;
+    },
+
+    restoreSampleProject: async () => {
+      const { project, assets } = await restoreBuiltInSampleProject();
+      const projects = await listStoredProjects();
+      set({
+        projects,
+        currentProject: project,
+        assets,
+        history: createHistory(takeSnapshot(project)),
+        saveStatus: 'saved',
+        lastSavedAt: project.updatedAt,
+      });
+      return project;
+    },
+
+    renameProject: async (projectId, name) => {
+      const clean = name.trim();
+      if (!clean) return;
+      const target = get().projects.find((p) => p.id === projectId);
+      if (!target) return;
+      const updated = await saveStoredProject({ ...target, name: clean });
+      set((state) => ({
+        projects: state.projects.map((p) => (p.id === projectId ? updated : p)),
+        currentProject:
+          state.currentProject?.id === projectId ? updated : state.currentProject,
+      }));
+    },
+
+    deleteProject: async (projectId) => {
+      await deleteStoredProject(projectId);
+      const remaining = get().projects.filter((p) => p.id !== projectId);
+      let nextCurrent = get().currentProject;
+      if (nextCurrent?.id === projectId) {
+        nextCurrent = remaining[0] ?? null;
+      }
+      const assets = nextCurrent ? await listProjectAssets(nextCurrent.id) : [];
+      registerAssetsInCache(assets);
+      set({
+        projects: remaining,
+        currentProject: nextCurrent,
+        assets,
+        history: nextCurrent ? createHistory(takeSnapshot(nextCurrent)) : null,
+      });
+    },
+
+    duplicateProject: async (projectId) => {
+      const target = get().projects.find((p) => p.id === projectId);
+      if (!target) return null;
+      const copy = await duplicateStoredProject(target);
+      set((state) => ({
+        projects: [copy, ...state.projects],
+      }));
+      return copy;
+    },
+
+    updateProjectMeta: (patch) => {
+      commitProjectMutation((p) => ({ ...p, ...patch }), { recordHistory: false });
+    },
+
+    updateIpProfile: (patch, syncToBoards = false) => {
+      commitProjectMutation((project) => {
+        const nextProfile = { ...project.ipProfile, ...patch };
+        if (!syncToBoards) {
+          return { ...project, ipProfile: nextProfile };
+        }
+        return {
+          ...project,
+          ipProfile: nextProfile,
+          boards: project.boards.map((board) => ({
+            ...board,
+            modules: board.modules.map((mod) => {
+              if (mod.definitionId === 'profile_name') {
+                return {
+                  ...mod,
+                  slots: mod.slots.map((s) =>
+                    s.type === 'text' ? { ...s, text: nextProfile.characterName } : s,
+                  ),
+                };
+              }
+              if (mod.definitionId === 'profile_en_name') {
+                return {
+                  ...mod,
+                  slots: mod.slots.map((s) =>
+                    s.type === 'text' ? { ...s, text: nextProfile.englishName } : s,
+                  ),
+                };
+              }
+              if (mod.definitionId === 'profile_card') {
+                return {
+                  ...mod,
+                  slots: mod.slots.map((s, idx) =>
+                    s.type === 'text' && idx === 0
+                      ? { ...s, text: `${nextProfile.characterName} · ${nextProfile.englishName}` }
+                      : s.type === 'text' && idx === 1
+                        ? { ...s, text: nextProfile.identity }
+                        : s,
+                  ),
+                };
+              }
+              return mod;
+            }),
+          })),
+        };
+      });
+    },
+
+    setActiveBoard: (boardId) => {
+      commitProjectMutation(
+        (p) =>
+          p.boards.some((b) => b.id === boardId)
+            ? { ...p, activeBoardId: boardId }
+            : p,
+        { recordHistory: false },
+      );
+    },
+
+    addBoard: (options) => {
+      const current = get().currentProject;
+      if (!current) return null;
+      const active = getActiveBoardFromProject(current);
+      const created = createBlankBoard(
+        current.id,
+        current.boards.length,
+        current.theme,
+        {
+          title: options?.title ?? `0${current.boards.length + 1} · 扩展展板`,
+          role: options?.role ?? 'IP 专题展板',
+          sizePreset: active?.sizePreset ?? 'A3_PORTRAIT',
+          widthMm: active?.widthMm,
+          heightMm: active?.heightMm,
+        },
+      );
+      commitProjectMutation((p) => ({
+        ...p,
+        boards: [...p.boards, created],
+        activeBoardId: created.id,
+      }));
+      return created;
+    },
+
+    duplicateBoard: (boardId) => {
+      const current = get().currentProject;
+      if (!current) return null;
+      const src = current.boards.find((b) => b.id === boardId);
+      if (!src) return null;
+      const copy: Board = {
+        ...structuredClone(src),
+        id: createId('board'),
+        order: current.boards.length,
+        title: `${src.title}（副本）`,
+        modules: cloneModulesWithNewIds(src.modules),
+      };
+      commitProjectMutation((p) => ({
+        ...p,
+        boards: [...p.boards, copy],
+        activeBoardId: copy.id,
+      }));
+      return copy;
+    },
+
+    deleteBoard: (boardId) => {
+      const current = get().currentProject;
+      if (!current || current.boards.length <= 1) return;
+      const remaining = current.boards
+        .filter((b) => b.id !== boardId)
+        .map((b, idx) => ({ ...b, order: idx }));
+      const nextActive =
+        current.activeBoardId === boardId
+          ? remaining[0].id
+          : current.activeBoardId;
+      commitProjectMutation((p) => ({
+        ...p,
+        boards: remaining,
+        activeBoardId: nextActive,
+      }));
+    },
+
+    renameBoard: (boardId, title, role) => {
+      const clean = title.trim();
+      if (!clean) return;
+      commitProjectMutation((p) => ({
+        ...p,
+        boards: p.boards.map((b) =>
+          b.id === boardId
+            ? { ...b, title: clean, role: role !== undefined ? role : b.role }
+            : b,
+        ),
+      }));
+    },
+
+    reorderBoards: (orderedIds) => {
+      commitProjectMutation((p) => {
+        const map = new Map(p.boards.map((b) => [b.id, b]));
+        const reordered = orderedIds
+          .map((id) => map.get(id))
+          .filter((b): b is Board => Boolean(b))
+          .map((b, idx) => ({ ...b, order: idx }));
+        return reordered.length === p.boards.length
+          ? { ...p, boards: reordered }
+          : p;
+      });
+    },
+
+    replaceProjectBoards: (boards, activeBoardId) => {
+      if (boards.length === 0) return;
+      commitProjectMutation((p) => ({
+        ...p,
+        boards,
+        activeBoardId: activeBoardId ?? boards[0].id,
+      }));
+    },
+
+    updateBoardSettings: (patch, debounceHistory = false) => {
+      mutateActiveBoard(
+        (board) => ({ ...board, ...patch }),
+        debounceHistory ? { debounceHistoryMs: 400 } : undefined,
+      );
+    },
+
+    updateBoardSize: (preset, customW, customH) => {
+      const spec = BOARD_SIZE_PRESETS[preset];
+      const widthMm = preset === 'CUSTOM' && customW ? customW : spec.widthMm;
+      const heightMm = preset === 'CUSTOM' && customH ? customH : spec.heightMm;
+      mutateActiveBoard((board) => ({
+        ...board,
+        sizePreset: preset,
+        widthMm,
+        heightMm,
+      }));
+    },
+
+    updateTheme: (patch, applyToAllBoards = false, debounceHistory = false) => {
+      commitProjectMutation(
+        (project) => {
+          const nextTheme = { ...project.theme, ...patch };
+          if (!applyToAllBoards) {
+            const active = getActiveBoardFromProject(project);
+            return {
+              ...project,
+              theme: nextTheme,
+              boards: project.boards.map((b) =>
+                b.id === active?.id ? applyThemeToBoard(b, nextTheme) : b,
+              ),
+            };
+          }
+          return {
+            ...project,
+            theme: nextTheme,
+            boards: project.boards.map((b) => applyThemeToBoard(b, nextTheme)),
+          };
+        },
+        debounceHistory ? { debounceHistoryMs: 400 } : undefined,
+      );
+    },
+
+    applyThemeToAllBoards: (overrideTheme) => {
+      commitProjectMutation((project) => {
+        const theme = overrideTheme ?? project.theme;
+        return {
+          ...project,
+          theme,
+          boards: project.boards.map((b) => applyThemeToBoard(b, theme)),
+        };
+      });
+    },
+
+    addModuleFromDefinition: (definitionId, xMm, yMm) => {
+      const project = get().currentProject;
+      const board = getActiveBoardFromProject(project);
+      const def = getModuleDefinition(definitionId);
+      if (!project || !board || !def) return null;
+
+      let posX = xMm;
+      let posY = yMm;
+      if (posX === undefined || posY === undefined) {
+        const spot = findNonOverlappingSpot(
+          { widthMm: def.defaultWidthMm, heightMm: def.defaultHeightMm },
+          board.modules,
+          board.widthMm,
+          board.heightMm,
+          board.safeMarginMm,
+          4,
+        );
+        posX = spot.xMm;
+        posY = Math.max(
+          board.showBoardHeader ? board.safeMarginMm + 18 : board.safeMarginMm,
+          spot.yMm,
+        );
+      }
+
+      const clamped = clampRectToBoard(
+        {
+          xMm: posX,
+          yMm: posY,
+          widthMm: def.defaultWidthMm,
+          heightMm: def.defaultHeightMm,
+        },
+        board.widthMm,
+        board.heightMm,
+        0,
+      );
+
+      const maxZ = board.modules.reduce((acc, m) => Math.max(acc, m.zIndex), -1);
+      const instance = instantiateModule(
+        def,
+        clamped.xMm,
+        clamped.yMm,
+        project.theme,
+        maxZ + 1,
+        {
+          widthMm: clamped.widthMm,
+          heightMm: clamped.heightMm,
+        },
+      );
+
+      mutateActiveBoard((b) => ({
+        ...b,
+        modules: [...b.modules, instance],
+      }));
+      return instance;
+    },
+
+    addModulesBatch: (definitionIds) => {
+      const project = get().currentProject;
+      const board = getActiveBoardFromProject(project);
+      if (!project || !board) return [];
+
+      const created: ModuleInstance[] = [];
+      const currentObstacles = [...board.modules];
+      let z = board.modules.reduce((acc, m) => Math.max(acc, m.zIndex), -1) + 1;
+
+      for (const defId of definitionIds) {
+        const def = getModuleDefinition(defId);
+        if (!def) continue;
+        const spot = findNonOverlappingSpot(
+          { widthMm: def.defaultWidthMm, heightMm: def.defaultHeightMm },
+          currentObstacles,
+          board.widthMm,
+          board.heightMm,
+          board.safeMarginMm,
+          4,
+        );
+        const inst = instantiateModule(
+          def,
+          spot.xMm,
+          Math.max(
+            board.showBoardHeader ? board.safeMarginMm + 18 : board.safeMarginMm,
+            spot.yMm,
+          ),
+          project.theme,
+          z++,
+        );
+        created.push(inst);
+        currentObstacles.push(inst);
+      }
+
+      if (created.length > 0) {
+        mutateActiveBoard((b) => ({
+          ...b,
+          modules: [...b.modules, ...created],
+        }));
+      }
+      return created;
+    },
+
+    updateModule: (moduleId, patch, opts) => {
+      mutateActiveBoard(
+        (board) => ({
+          ...board,
+          modules: board.modules.map((m) =>
+            m.id === moduleId ? { ...m, ...patch } : m,
+          ),
+        }),
+        opts,
+      );
+    },
+
+    updateModulesBatch: (updates) => {
+      const map = new Map(updates.map((u) => [u.id, u.patch]));
+      mutateActiveBoard((board) => ({
+        ...board,
+        modules: board.modules.map((m) => {
+          const patch = map.get(m.id);
+          return patch ? { ...m, ...patch } : m;
+        }),
+      }));
+    },
+
+    updateModuleSlot: (moduleId, slotId, patch, opts) => {
+      mutateActiveBoard(
+        (board) => ({
+          ...board,
+          modules: board.modules.map((m) => {
+            if (m.id !== moduleId) return m;
+            return {
+              ...m,
+              slots: m.slots.map((s) =>
+                s.id === slotId ? ({ ...s, ...patch, imageUrl: undefined } as ModuleSlot) : s,
+              ),
+            };
+          }),
+        }),
+        opts,
+      );
+    },
+
+    replaceBoardModules: (modules) => {
+      mutateActiveBoard((board) => ({
+        ...board,
+        modules,
+      }));
+    },
+
+    deleteModules: (ids) => {
+      const setIds = new Set(ids);
+      mutateActiveBoard((board) => ({
+        ...board,
+        modules: board.modules.filter((m) => !setIds.has(m.id) || m.locked),
+      }));
+    },
+
+    duplicateModules: (ids) => {
+      const project = get().currentProject;
+      const board = getActiveBoardFromProject(project);
+      if (!board) return [];
+
+      const idSet = new Set(ids);
+      let maxZ = board.modules.reduce((acc, m) => Math.max(acc, m.zIndex), -1);
+      const clones: ModuleInstance[] = [];
+
+      for (const mod of board.modules) {
+        if (!idSet.has(mod.id)) continue;
+        clones.push({
+          ...structuredClone(mod),
+          id: createId('mod'),
+          name: `${mod.name} 副本`,
+          xMm: Math.min(board.widthMm - mod.widthMm, mod.xMm + 8),
+          yMm: Math.min(board.heightMm - mod.heightMm, mod.yMm + 8),
+          locked: false,
+          groupId: undefined,
+          zIndex: ++maxZ,
+          slots: mod.slots.map((s) => ({ ...structuredClone(s), id: createId('slot') })),
+        });
+      }
+
+      if (clones.length > 0) {
+        mutateActiveBoard((b) => ({
+          ...b,
+          modules: [...b.modules, ...clones],
+        }));
+      }
+      return clones.map((c) => c.id);
+    },
+
+    pasteModules: (modules) => {
+      const board = getActiveBoardFromProject(get().currentProject);
+      if (!board || modules.length === 0) return [];
+      let maxZ = board.modules.reduce((acc, m) => Math.max(acc, m.zIndex), -1);
+      const clones = modules.map((mod) => ({
+        ...structuredClone(mod),
+        id: createId('mod'),
+        xMm: Math.min(board.widthMm - mod.widthMm, mod.xMm + 10),
+        yMm: Math.min(board.heightMm - mod.heightMm, mod.yMm + 10),
+        locked: false,
+        groupId: undefined,
+        zIndex: ++maxZ,
+        slots: mod.slots.map((s) => ({ ...structuredClone(s), id: createId('slot') })),
+      }));
+      mutateActiveBoard((b) => ({
+        ...b,
+        modules: [...b.modules, ...clones],
+      }));
+      return clones.map((c) => c.id);
+    },
+
+    toggleLockModules: (ids) => {
+      const setIds = new Set(ids);
+      mutateActiveBoard((board) => {
+        const targets = board.modules.filter((m) => setIds.has(m.id));
+        const shouldLock = targets.some((m) => !m.locked);
+        return {
+          ...board,
+          modules: board.modules.map((m) =>
+            setIds.has(m.id) ? { ...m, locked: shouldLock } : m,
+          ),
+        };
+      });
+    },
+
+    groupModules: (ids) => {
+      if (ids.length < 2) return;
+      const groupId = createId('grp');
+      const setIds = new Set(ids);
+      mutateActiveBoard((board) => ({
+        ...board,
+        modules: board.modules.map((m) =>
+          setIds.has(m.id) ? { ...m, groupId } : m,
+        ),
+      }));
+    },
+
+    ungroupModules: (ids) => {
+      const setIds = new Set(ids);
+      mutateActiveBoard((board) => {
+        const affectedGroups = new Set(
+          board.modules
+            .filter((m) => setIds.has(m.id) && m.groupId)
+            .map((m) => m.groupId as string),
+        );
+        return {
+          ...board,
+          modules: board.modules.map((m) =>
+            setIds.has(m.id) || (m.groupId && affectedGroups.has(m.groupId))
+              ? { ...m, groupId: undefined }
+              : m,
+          ),
+        };
+      });
+    },
+
+    alignSelected: (ids, direction) => {
+      mutateActiveBoard((board) => ({
+        ...board,
+        modules: alignModules(board.modules, ids, direction, board),
+      }));
+    },
+
+    distributeSelected: (ids, axis) => {
+      mutateActiveBoard((board) => ({
+        ...board,
+        modules: distributeModules(board.modules, ids, axis),
+      }));
+    },
+
+    reorderZIndex: (ids, action) => {
+      mutateActiveBoard((board) => ({
+        ...board,
+        modules: reorderModuleZIndex(board.modules, ids, action),
+      }));
+    },
+
+    applyTemplateToActiveBoard: (template) => {
+      const current = get().currentProject;
+      if (!current) return;
+      const usesTea = modulesUseTeaTemplateAssets(template.modules);
+      if (usesTea) {
+        const existingIds = new Set(get().assets.map((a) => a.id));
+        const missing = buildTeaTemplateAssetsForProject(current.id).filter(
+          (a) => !existingIds.has(a.id),
+        );
+        if (missing.length > 0) {
+          registerAssetsInCache(missing);
+          void saveStoredAssetsBulk(missing);
+          set((state) => ({ assets: [...missing, ...state.assets] }));
+        }
+      }
+
+      commitProjectMutation((project) => {
+        const board = getActiveBoardFromProject(project);
+        if (!board) return project;
+        const cloned = cloneModulesWithNewIds(template.modules).map((m) => ({
+          ...m,
+          slots: m.slots.map((s) =>
+            s.type === 'image' && s.assetId
+              ? { ...s, assetId: scopeTeaAssetId(project.id, s.assetId) }
+              : s,
+          ),
+        }));
+        const nextBoard: Board = {
+          ...board,
+          sizePreset: template.boardSizePreset,
+          widthMm: template.widthMm,
+          heightMm: template.heightMm,
+          backgroundColor: template.theme.backgroundColor,
+          decorativeStyle: template.theme.decorativeStyle,
+          showBoardHeader: template.showBoardHeader ?? true,
+          headerTitle: template.headerTitle,
+          headerSubtitle: template.headerSubtitle,
+          modules: cloned,
+        };
+        return {
+          ...project,
+          masterAssetId:
+            project.masterAssetId ??
+            (usesTea ? scopeTeaAssetId(project.id, 'asset_tea_hero') : undefined),
+          theme: { ...template.theme, id: project.theme.id },
+          boards: project.boards.map((b) => (b.id === board.id ? nextBoard : b)),
+        };
+      });
+    },
+
+    addAsset: async (assetInput) => {
+      const current = get().currentProject;
+      if (!current) return null;
+      const asset: Asset = {
+        ...assetInput,
+        id: createId('asset'),
+        projectId: current.id,
+        category: assetInput.category ?? 'general',
+        isMasterLocked: assetInput.isMasterLocked ?? false,
+        createdAt: Date.now(),
+      };
+      await saveStoredAsset(asset);
+      set((state) => ({ assets: [asset, ...state.assets] }));
+      return asset;
+    },
+
+    updateAssetTag: async (assetId, category) => {
+      const updated = await updateStoredAsset(assetId, { category });
+      if (!updated) return;
+      set((state) => ({
+        assets: state.assets.map((a) => (a.id === assetId ? updated : a)),
+      }));
+    },
+
+    setMasterAsset: async (assetId) => {
+      const current = get().currentProject;
+      if (!current) return;
+      const nextAssets: Asset[] = [];
+      for (const a of get().assets) {
+        const shouldLock = a.id === assetId;
+        if (a.isMasterLocked !== shouldLock) {
+          const updated = await updateStoredAsset(a.id, {
+            isMasterLocked: shouldLock,
+            category: shouldLock ? 'master' : a.category,
+          });
+          if (updated) nextAssets.push(updated);
+        } else {
+          nextAssets.push(a);
+        }
+      }
+      set({ assets: nextAssets });
+      commitProjectMutation((p) => ({
+        ...p,
+        masterAssetId: assetId,
+      }));
+    },
+
+    extractPaletteFromMaster: async (assetId) => {
+      const asset = get().assets.find((a) => a.id === assetId);
+      if (!asset) return;
+      const metrics = await analyzeImagePaletteAndWhitespace(asset.dataUrl);
+      const colors = [
+        metrics.accentHex,
+        metrics.secondaryHex,
+        metrics.backgroundHex,
+      ];
+
+      commitProjectMutation((project) => {
+        const nextTheme: Theme = {
+          ...project.theme,
+          accentColor: metrics.accentHex,
+          backgroundColor: metrics.backgroundHex,
+          primaryColor: metrics.textHex,
+          textColor: metrics.textHex,
+        };
+        const nextProfile: IPProfile = {
+          ...project.ipProfile,
+          primaryColors: colors,
+        };
+        const nextBoards = project.boards.map((b) => {
+          const themed = applyThemeToBoard(b, nextTheme);
+          return {
+            ...themed,
+            modules: themed.modules.map((m) => {
+              if (m.definitionId !== 'visual_primary_colors') return m;
+              const paletteHexes = [
+                { hex: metrics.accentHex, name: '母版主色', ratio: 50 },
+                { hex: metrics.secondaryHex, name: '母版辅色', ratio: 30 },
+                { hex: metrics.backgroundHex, name: '基底留白', ratio: 20 },
+              ];
+              let sIdx = 0;
+              return {
+                ...m,
+                slots: m.slots.map((s) => {
+                  if (s.type !== 'swatch') return s;
+                  const p = paletteHexes[sIdx++];
+                  return p
+                    ? { ...s, hex: p.hex, name: p.name, ratioPct: p.ratio }
+                    : s;
+                }),
+              };
+            }),
+          };
+        });
+        return {
+          ...project,
+          theme: nextTheme,
+          ipProfile: nextProfile,
+          boards: nextBoards,
+        };
+      });
+    },
+
+    removeAsset: async (assetId) => {
+      await deleteStoredAsset(assetId);
+      set((state) => ({
+        assets: state.assets.filter((a) => a.id !== assetId),
+      }));
+      const current = get().currentProject;
+      if (current?.masterAssetId === assetId) {
+        commitProjectMutation((p) => ({ ...p, masterAssetId: undefined }), {
+          recordHistory: false,
+        });
+      }
+    },
+
+    saveCurrentBoardAsTemplate: async (name, category, description) => {
+      const current = get().currentProject;
+      const board = getActiveBoardFromProject(current);
+      if (!current || !board) return null;
+      const template: Template = {
+        id: createId('tpl'),
+        name: name.trim() || `${board.title} 模板`,
+        category,
+        description: description.trim() || `保存自项目「${current.name}」`,
+        tags: [board.sizePreset, `${board.modules.length} 模块`],
+        isBuiltIn: false,
+        theme: structuredClone(current.theme),
+        boardSizePreset: board.sizePreset,
+        widthMm: board.widthMm,
+        heightMm: board.heightMm,
+        showBoardHeader: board.showBoardHeader,
+        headerTitle: board.headerTitle,
+        headerSubtitle: board.headerSubtitle,
+        modules: cloneModulesWithNewIds(board.modules),
+        createdAt: Date.now(),
+      };
+      await saveCustomTemplate(template);
+      set((state) => ({ customTemplates: [template, ...state.customTemplates] }));
+      return template;
+    },
+
+    removeCustomTemplate: async (id) => {
+      await deleteCustomTemplate(id);
+      set((state) => ({
+        customTemplates: state.customTemplates.filter((t) => t.id !== id),
+      }));
+    },
+
+    undo: () => {
+      const { history, currentProject, projects } = get();
+      if (!history || !currentProject || !canUndo(history)) return;
+      if (historyCoalesceTimer) {
+        clearTimeout(historyCoalesceTimer);
+        historyCoalesceTimer = null;
+      }
+      const prevHistory = undoHistory(history);
+      const snap = prevHistory.present;
+      const restored: Project = {
+        ...currentProject,
+        boards: structuredClone(snap.boards),
+        activeBoardId: snap.activeBoardId,
+        theme: structuredClone(snap.theme),
+        ipProfile: structuredClone(snap.ipProfile),
+        masterAssetId: snap.masterAssetId,
+        updatedAt: Date.now(),
+      };
+      set({
+        history: prevHistory,
+        currentProject: restored,
+        projects: projects.map((p) => (p.id === restored.id ? restored : p)),
+      });
+      scheduleAutoSave();
+    },
+
+    redo: () => {
+      const { history, currentProject, projects } = get();
+      if (!history || !currentProject || !canRedo(history)) return;
+      const nextHistory = redoHistory(history);
+      const snap = nextHistory.present;
+      const restored: Project = {
+        ...currentProject,
+        boards: structuredClone(snap.boards),
+        activeBoardId: snap.activeBoardId,
+        theme: structuredClone(snap.theme),
+        ipProfile: structuredClone(snap.ipProfile),
+        masterAssetId: snap.masterAssetId,
+        updatedAt: Date.now(),
+      };
+      set({
+        history: nextHistory,
+        currentProject: restored,
+        projects: projects.map((p) => (p.id === restored.id ? restored : p)),
+      });
+      scheduleAutoSave();
+    },
+
+    canUndo: () => {
+      const h = get().history;
+      return h ? canUndo(h) : false;
+    },
+
+    canRedo: () => {
+      const h = get().history;
+      return h ? canRedo(h) : false;
+    },
+
+    saveNow: async () => {
+      const current = get().currentProject;
+      if (!current) return;
+      if (autoSaveTimer) {
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = null;
+      }
+      set({ saveStatus: 'saving', saveError: null });
+      try {
+        const saved = await saveStoredProject(current);
+        set((state) => ({
+          saveStatus: 'saved',
+          lastSavedAt: saved.updatedAt,
+          projects: state.projects.map((p) => (p.id === saved.id ? saved : p)),
+        }));
+      } catch (err) {
+        set({
+          saveStatus: 'error',
+          saveError: err instanceof Error ? err.message : '自动保存失败',
+        });
+      }
+    },
+  };
+});
+
+function applyThemeToBoard(board: Board, theme: Theme): Board {
+  return {
+    ...board,
+    backgroundColor: theme.backgroundColor,
+    decorativeStyle: theme.decorativeStyle,
+    modules: board.modules.map((m) => ({
+      ...m,
+      style: {
+        ...m.style,
+        backgroundColor: theme.surfaceColor,
+        borderColor: theme.borderColor,
+        borderRadiusMm: theme.borderRadiusMm,
+        borderWidthMm: theme.borderWidthMm,
+        titleColor: theme.primaryColor,
+        titleFontFamily: theme.titleFont,
+        accentColor: theme.accentColor,
+        headerStyle: theme.titleStyle,
+      },
+      slots: m.slots.map((s) =>
+        s.type === 'text'
+          ? {
+              ...s,
+              fontFamily: theme.bodyFont,
+              color:
+                s.color === '#5A5D64' || s.color === '#6E7178'
+                  ? theme.mutedTextColor
+                  : theme.textColor,
+            }
+          : s,
+      ),
+    })),
+  };
+}
+
+export function useAllTemplates(): Template[] {
+  const customTemplates = useProjectStore((s) => s.customTemplates);
+  return [...customTemplates, ...BUILTIN_TEMPLATES];
+}

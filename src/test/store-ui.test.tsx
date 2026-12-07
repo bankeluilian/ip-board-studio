@@ -1,0 +1,203 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { InspectorPanel } from '@/components/inspector/InspectorPanel';
+import { ModuleLibraryPanel } from '@/components/library/ModuleLibraryPanel';
+import { HomePage } from '@/components/pages/HomePage';
+import { TemplatesPage } from '@/components/pages/TemplatesPage';
+import { WorkbenchPage } from '@/components/pages/WorkbenchPage';
+import { BUILTIN_TEMPLATES } from '@/modules/presets/templates';
+import { listProjectAssets } from '@/services/storage';
+import { useEditorStore } from '@/store/editorStore';
+import { useProjectStore } from '@/store/projectStore';
+
+describe('Project Store Workflow & Undo/Redo + Series Boards', () => {
+  beforeEach(async () => {
+    await useProjectStore.getState().initialize();
+    useEditorStore.getState().clearSelection();
+  });
+
+  it('creates project, adds/updates/undoes/redoes modules, groups, locks, and syncs global theme', async () => {
+    const store = useProjectStore.getState();
+    const createdProj = await store.createNewProject('测试文旅 IP', '茶文化少年 IP', 'A3_PORTRAIT');
+    expect(createdProj.boards).toHaveLength(1);
+    const initialCount = createdProj.boards[0].modules.length;
+
+    const added = useProjectStore.getState().addModuleFromDefinition('char_turnaround', 20, 40);
+    expect(added).not.toBeNull();
+    expect(useProjectStore.getState().currentProject?.boards[0].modules.length).toBe(initialCount + 1);
+
+    // Move & undo
+    useProjectStore.getState().updateModule(added!.id, { xMm: 55, yMm: 80 });
+    expect(
+      useProjectStore.getState().currentProject?.boards[0].modules.find((m) => m.id === added!.id)?.xMm,
+    ).toBe(55);
+
+    useProjectStore.getState().undo();
+    expect(
+      useProjectStore.getState().currentProject?.boards[0].modules.find((m) => m.id === added!.id)?.xMm,
+    ).toBe(20);
+
+    useProjectStore.getState().redo();
+    expect(
+      useProjectStore.getState().currentProject?.boards[0].modules.find((m) => m.id === added!.id)?.xMm,
+    ).toBe(55);
+
+    // Lock prevents deletion
+    useProjectStore.getState().toggleLockModules([added!.id]);
+    useProjectStore.getState().deleteModules([added!.id]);
+    expect(
+      useProjectStore.getState().currentProject?.boards[0].modules.some((m) => m.id === added!.id),
+    ).toBe(true);
+
+    // Group & ungroup
+    const mods = useProjectStore.getState().currentProject!.boards[0].modules;
+    useProjectStore.getState().groupModules([mods[0].id, mods[1].id]);
+    const grouped = useProjectStore.getState().currentProject!.boards[0].modules;
+    expect(grouped[0].groupId).toBeTruthy();
+    expect(grouped[0].groupId).toBe(grouped[1].groupId);
+
+    useProjectStore.getState().ungroupModules([mods[0].id]);
+    expect(useProjectStore.getState().currentProject!.boards[0].modules[0].groupId).toBeUndefined();
+
+    // Add series board and sync global theme
+    const board2 = useProjectStore.getState().addBoard({ title: '02 · 文创产品', role: '文创产品' });
+    expect(board2).not.toBeNull();
+    expect(useProjectStore.getState().currentProject!.boards).toHaveLength(2);
+
+    useProjectStore.getState().updateTheme({ accentColor: '#2A7B6F' }, true);
+    const updatedBoards = useProjectStore.getState().currentProject!.boards;
+    expect(updatedBoards[0].modules[0].style.accentColor).toBe('#2A7B6F');
+
+    // Save current board as template
+    const tpl = await useProjectStore
+      .getState()
+      .saveCurrentBoardAsTemplate('测试自定义模板', '国潮风', '自动测试模板');
+    expect(tpl).not.toBeNull();
+    expect(useProjectStore.getState().customTemplates.some((t) => t.id === tpl!.id)).toBe(true);
+
+    await useProjectStore.getState().saveNow();
+    expect(useProjectStore.getState().saveStatus).toBe('saved');
+  });
+});
+
+describe('UI Components Integration', () => {
+  beforeEach(async () => {
+    await useProjectStore.getState().initialize();
+    useEditorStore.getState().clearSelection();
+  });
+
+  it('renders HomePage with sample project and templates', () => {
+    render(<HomePage onOpenNewProject={() => {}} />);
+    expect(screen.getByText(/IP Board Studio/)).toBeInTheDocument();
+    expect(screen.getByText(/最近编辑项目/)).toBeInTheDocument();
+    expect(screen.getByText(/可编辑模板推荐/)).toBeInTheDocument();
+  });
+
+  it('filters TemplatesPage across categories and creates Tea Guochao project with scoped assets', async () => {
+    render(<TemplatesPage />);
+    expect(screen.getByText(/模板中心/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '国潮风' }));
+    expect(screen.getByText(/东方文化转译板/)).toBeInTheDocument();
+    expect(screen.getByText(/东方茶韵全案设定版/)).toBeInTheDocument();
+
+    const teaTpl = BUILTIN_TEMPLATES.find((t) => t.id === 'tpl_guochao_tea_panorama')!;
+    let created!: Awaited<ReturnType<ReturnType<typeof useProjectStore.getState>['createFromTemplate']>>;
+    await act(async () => {
+      created = await useProjectStore.getState().createFromTemplate(teaTpl, '茶灵小芽测试');
+    });
+    expect(created.masterAssetId).toBe(`${created.id}__asset_tea_hero`);
+    const storedAssets = await listProjectAssets(created.id);
+    expect(storedAssets).toHaveLength(39);
+  });
+
+  it('searches ModuleLibraryPanel, switches to 素材 tab, and inserts module', async () => {
+    const project = useProjectStore.getState().currentProject!;
+    const board =
+      project.boards.find((b) => b.id === project.activeBoardId) ??
+      project.boards[0];
+    const startCount = board.modules.length;
+
+    render(<ModuleLibraryPanel board={board} onOpenShortcuts={() => {}} />);
+    const searchInput = screen.getByPlaceholderText(/搜索/);
+    fireEvent.change(searchInput, { target: { value: '表情包' } });
+    expect(screen.getByText('表情包')).toBeInTheDocument();
+
+    const addButtons = screen.getAllByTitle('一键添加到画布');
+    fireEvent.click(addButtons[0]);
+
+    await waitFor(() => {
+      const updatedBoard = useProjectStore
+        .getState()
+        .currentProject!.boards.find((b) => b.id === board.id)!;
+      expect(updatedBoard.modules.length).toBe(startCount + 1);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /素材/ }));
+    expect(screen.getByText(/批量上传图片/)).toBeInTheDocument();
+  });
+
+  it('switches InspectorPanel across canvas, module, real-time prompts, and QA tabs', () => {
+    const project = useProjectStore.getState().currentProject!;
+    const board = project.boards[0];
+
+    const { rerender } = render(
+      <InspectorPanel
+        project={project}
+        board={board}
+        onOpenImageCrop={() => {}}
+      />,
+    );
+    expect(screen.getByText('展板设置与尺寸')).toBeInTheDocument();
+    expect(screen.getByText(/全局视觉规范/)).toBeInTheDocument();
+
+    act(() => {
+      useEditorStore.getState().selectModules([board.modules[0].id]);
+    });
+    rerender(
+      <InspectorPanel
+        project={project}
+        board={board}
+        onOpenImageCrop={() => {}}
+      />,
+    );
+    expect(screen.getByText('位置与尺寸 (mm)')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '样式与提示词' }));
+    expect(screen.getByText('复制当前提示词')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /质检/ }));
+    expect(screen.getByText('展板交付质检评分')).toBeInTheDocument();
+  });
+
+  it('mounts full WorkbenchPage with permanently fixed 3-column panels and switches right-panel tabs cleanly', async () => {
+    await useProjectStore.getState().openProject('proj_sample_huiweng');
+    render(<WorkbenchPage />);
+
+    // Fixed left, center, bottom strip, and right panels always rendered (no drawer collapse buttons)
+    expect(screen.getByText('模块与素材库')).toBeInTheDocument();
+    expect(screen.getByText('展板画布')).toBeInTheDocument();
+    expect(screen.getByText('系列展板')).toBeInTheDocument();
+    expect(screen.getByText('属性检查与实时输出')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '模块与素材' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '属性与提示词' })).not.toBeInTheDocument();
+
+    // Switch left panel to 图层 and select 角色主视觉
+    fireEvent.click(screen.getByRole('button', { name: /图层/ }));
+    const heroLabels = screen.getAllByText('角色主视觉');
+    fireEvent.click(heroLabels[heroLabels.length - 1]);
+
+    expect(screen.getByRole('button', { name: '返回画布' })).toBeInTheDocument();
+
+    // Switch module sub-tab to 内容
+    fireEvent.click(screen.getByRole('button', { name: /^内容\s*\(/ }));
+    expect(screen.getByText('内部结构排布模式')).toBeInTheDocument();
+
+    // Switch right-panel top tab to 样式与提示词
+    fireEvent.click(screen.getByRole('button', { name: '样式与提示词' }));
+    expect(screen.getByText('复制当前提示词')).toBeInTheDocument();
+
+    // Switch right-panel top tab to 质检
+    fireEvent.click(screen.getByRole('button', { name: /质检/ }));
+    expect(screen.getByText('展板交付质检评分')).toBeInTheDocument();
+  });
+});
