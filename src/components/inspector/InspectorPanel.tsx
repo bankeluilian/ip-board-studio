@@ -1,4 +1,9 @@
-import { FileCode2, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import {
+  FileCode2,
+  PanelRightClose,
+  ShieldCheck,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { runQualityCheck } from '@/engine/qualityCheck';
 import type { Board } from '@/schemas/board';
@@ -15,12 +20,14 @@ interface InspectorPanelProps {
   project: Project;
   board: Board;
   onOpenImageCrop: (moduleId: string, slot: ImageSlot) => void;
+  onCollapse?: () => void;
 }
 
 export function InspectorPanel({
   project,
   board,
   onOpenImageCrop,
+  onCollapse,
 }: InspectorPanelProps) {
   const [rightTab, setRightTab] = useState<'props' | 'prompt' | 'qa'>('props');
   const selectedModuleIds = useEditorStore((s) => s.selectedModuleIds);
@@ -36,15 +43,26 @@ export function InspectorPanel({
   }, [project, board, assets]);
 
   return (
-    <aside className="flex h-full w-full flex-col overflow-hidden border-l border-[#e8e6de] bg-[#fbfaf7]">
+    <aside className="flex h-full w-full flex-col overflow-hidden border-l border-[var(--border-default)] bg-[var(--surface-panel)]">
       <div className="flex h-10 shrink-0 items-center justify-between px-3.5">
-        <h2 className="text-[13px] font-bold tracking-tight text-[#252923]">
+        <h2 className="text-[13px] font-bold tracking-tight text-[var(--text-primary)]">
           属性检查与实时输出
         </h2>
+        {onCollapse && (
+          <button
+            type="button"
+            onClick={onCollapse}
+            title="收起面板（]）"
+            aria-label="收起属性检查面板"
+            className="rounded p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-sunken)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <PanelRightClose className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       {/* Top 3 High-Frequency Workbench Tabs */}
-      <div className="flex shrink-0 border-b border-[#e8e6de] px-2">
+      <div className="flex shrink-0 border-b border-[var(--border-default)] px-2">
         {(
           [
             { id: 'props', label: '属性编辑', icon: SlidersHorizontal },
@@ -62,14 +80,14 @@ export function InspectorPanel({
               key={id}
               type="button"
               onClick={() => setRightTab(id)}
-              className={`relative flex flex-1 items-center justify-center gap-1 whitespace-nowrap px-1 py-2 text-[11px] font-semibold transition-colors cursor-pointer ${
-                active ? 'text-[#c85f34]' : 'text-[#6d7169] hover:text-[#252923]'
+              className={`relative flex flex-1 items-center justify-center gap-1 whitespace-nowrap px-1 py-2 text-[12px] font-semibold transition-colors cursor-pointer ${
+                active ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Icon className="h-3.5 w-3.5 shrink-0" />
               <span>{label}</span>
               {active && (
-                <span className="absolute bottom-0 left-2 right-2 h-[2px] rounded-t bg-[#c85f34]" />
+                <span className="absolute bottom-0 left-2 right-2 h-[2px] rounded-t bg-[var(--accent)]" />
               )}
             </button>
           );

@@ -123,7 +123,7 @@ function ImageCropForm({
   return (
     <div className="space-y-3">
       {resolvedUrl && (
-        <div className="flex h-52 w-full items-center justify-center rounded-[6px] border border-[#e1dfd5] bg-[#efede6] p-3">
+        <div className="flex h-52 w-full items-center justify-center rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-sunken)] p-3">
           {/* Wrapper tightly wraps ONLY the rendered image bounds */}
           <div
             ref={imageBoxRef}
@@ -141,7 +141,7 @@ function ImageCropForm({
               onPointerUp={handleBoxPointerUp}
               onPointerCancel={handleBoxPointerUp}
               title="按住拖动裁剪区域"
-              className="absolute cursor-move border-2 border-[#c85f34] bg-[#c85f34]/12 shadow-[0_0_0_9999px_rgba(25,27,23,0.35)]"
+              className="absolute cursor-move border-2 border-[var(--accent)] bg-[var(--accent)]/12 shadow-[0_0_0_9999px_rgba(25,27,23,0.35)]"
               style={{
                 left: `${draft.cropX * 100}%`,
                 top: `${draft.cropY * 100}%`,
@@ -155,7 +155,7 @@ function ImageCropForm({
 
       <div className="grid grid-cols-2 gap-3 text-xs">
         <div className="space-y-1">
-          <div className="flex justify-between text-[11px] text-[#5a5f56]">
+          <div className="flex justify-between text-[12px] text-[var(--text-secondary)]">
             <span>水平起点 X</span>
             <span className="studio-tabular">{Math.round(draft.cropX * 100)}%</span>
           </div>
@@ -168,7 +168,7 @@ function ImageCropForm({
           />
         </div>
         <div className="space-y-1">
-          <div className="flex justify-between text-[11px] text-[#5a5f56]">
+          <div className="flex justify-between text-[12px] text-[var(--text-secondary)]">
             <span>垂直起点 Y</span>
             <span className="studio-tabular">{Math.round(draft.cropY * 100)}%</span>
           </div>
@@ -181,7 +181,7 @@ function ImageCropForm({
           />
         </div>
         <div className="space-y-1">
-          <div className="flex justify-between text-[11px] text-[#5a5f56]">
+          <div className="flex justify-between text-[12px] text-[var(--text-secondary)]">
             <span>裁剪宽度</span>
             <span className="studio-tabular">{Math.round(draft.cropWidth * 100)}%</span>
           </div>
@@ -194,7 +194,7 @@ function ImageCropForm({
           />
         </div>
         <div className="space-y-1">
-          <div className="flex justify-between text-[11px] text-[#5a5f56]">
+          <div className="flex justify-between text-[12px] text-[var(--text-secondary)]">
             <span>裁剪高度</span>
             <span className="studio-tabular">{Math.round(draft.cropHeight * 100)}%</span>
           </div>
@@ -207,7 +207,7 @@ function ImageCropForm({
           />
         </div>
         <div className="space-y-1">
-          <div className="flex justify-between text-[11px] text-[#5a5f56]">
+          <div className="flex justify-between text-[12px] text-[var(--text-secondary)]">
             <span>横向位移</span>
             <span className="studio-tabular">{Math.round(draft.offsetX * 100)}%</span>
           </div>
@@ -220,7 +220,7 @@ function ImageCropForm({
           />
         </div>
         <div className="space-y-1">
-          <div className="flex justify-between text-[11px] text-[#5a5f56]">
+          <div className="flex justify-between text-[12px] text-[var(--text-secondary)]">
             <span>纵向位移</span>
             <span className="studio-tabular">{Math.round(draft.offsetY * 100)}%</span>
           </div>

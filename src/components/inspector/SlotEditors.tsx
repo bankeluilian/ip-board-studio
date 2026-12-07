@@ -10,6 +10,7 @@ import {
 import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { CommitInput } from '@/components/ui/CommitInput';
+import { FontSelect } from '@/components/ui/FontSelect';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -140,7 +141,7 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
       />
 
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold text-[#252923]">
+        <span className="text-[12px] font-semibold text-[var(--text-primary)]">
           内部结构槽位 ({module.slots.length})
         </span>
         <div className="flex gap-1">
@@ -185,8 +186,8 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
             onClick={() => setActiveSlotId(slot.id)}
             className={`space-y-2 rounded-[6px] border p-2.5 transition-colors ${
               isHighlighted
-                ? 'border-[#c85f34] bg-[#fbfaf7]'
-                : 'border-[#e8e6de] bg-[#fffefa]'
+                ? 'border-[var(--accent)] bg-[var(--surface-panel)]'
+                : 'border-[var(--border-default)] bg-[var(--surface-raised)]'
             }`}
           >
             <div className="flex items-center justify-between gap-2">
@@ -195,7 +196,7 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
                 onCommit={(label) =>
                   updateModuleSlot(module.id, slot.id, { label })
                 }
-                className="h-6 text-[11px] font-medium"
+                className="h-6 text-[12px] font-medium"
               />
               {module.slots.length > 1 && (
                 <Button
@@ -208,7 +209,7 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
                   }}
                   title="删除该子区域"
                 >
-                  <Trash2 className="h-3 w-3 text-[#a83427]" />
+                  <Trash2 className="h-3 w-3 text-[var(--danger)]" />
                 </Button>
               )}
             </div>
@@ -229,23 +230,16 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
                 />
 
                 <div className="grid grid-cols-2 gap-1.5">
-                  <Select
+                  <FontSelect
                     value={slot.fontFamily}
-                    onValueChange={(v) =>
-                      updateModuleSlot(module.id, slot.id, { fontFamily: v })
+                    onChange={(fontFamily) =>
+                      updateModuleSlot(module.id, slot.id, { fontFamily })
                     }
-                  >
-                    <SelectTrigger className="h-6 text-[11px]">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="PingFang SC">苹方 / 思源黑</SelectItem>
-                      <SelectItem value="Inter">Inter</SelectItem>
-                      <SelectItem value="Microsoft YaHei">微软雅黑</SelectItem>
-                      <SelectItem value="Georgia">衬线字体</SelectItem>
-                      <SelectItem value="monospace">等宽字体</SelectItem>
-                    </SelectContent>
-                  </Select>
+                    sampleText={slot.text}
+                    weight={slot.fontWeight}
+                    ariaLabel="文本槽字体"
+                    className="h-6 text-[12px]"
+                  />
 
                   <Select
                     value={slot.fontWeight}
@@ -255,7 +249,7 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
                       })
                     }
                   >
-                    <SelectTrigger className="h-6 text-[11px]">
+                    <SelectTrigger className="h-6 text-[12px]">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -269,7 +263,7 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
 
                 <div className="grid grid-cols-3 gap-1.5">
                   <div>
-                    <span className="text-[10px] text-[#77796e]">字号(pt)</span>
+                    <span className="text-[12px] text-[var(--text-muted)]">字号(pt)</span>
                     <Input
                       type="number"
                       min={6}
@@ -286,11 +280,11 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
                           { debounceHistoryMs: 400 },
                         )
                       }
-                      className="h-6 text-[11px]"
+                      className="h-6 text-[12px]"
                     />
                   </div>
                   <div>
-                    <span className="text-[10px] text-[#77796e]">行距</span>
+                    <span className="text-[12px] text-[var(--text-muted)]">行距</span>
                     <Input
                       type="number"
                       min={1}
@@ -307,11 +301,11 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
                           { debounceHistoryMs: 400 },
                         )
                       }
-                      className="h-6 text-[11px]"
+                      className="h-6 text-[12px]"
                     />
                   </div>
                   <div>
-                    <span className="text-[10px] text-[#77796e]">字距</span>
+                    <span className="text-[12px] text-[var(--text-muted)]">字距</span>
                     <Input
                       type="number"
                       min={-2}
@@ -328,7 +322,7 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
                           { debounceHistoryMs: 400 },
                         )
                       }
-                      className="h-6 text-[11px]"
+                      className="h-6 text-[12px]"
                     />
                   </div>
                 </div>
@@ -346,14 +340,14 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
                           { debounceHistoryMs: 400 },
                         )
                       }
-                      className="h-6 w-6 cursor-pointer rounded border border-[#e1dfd5] bg-white p-0.5"
+                      className="h-6 w-6 cursor-pointer rounded border border-[var(--border-default)] bg-white p-0.5"
                     />
-                    <span className="font-mono text-[10px] text-[#6d7169]">
+                    <span className="font-mono text-[12px] text-[var(--text-muted)]">
                       {slot.color}
                     </span>
                   </div>
 
-                  <div className="flex rounded-[4px] border border-[#e1dfd5] bg-[#f7f7f3] p-0.5">
+                  <div className="flex rounded-[4px] border border-[var(--border-default)] bg-[var(--surface-page)] p-0.5">
                     {(
                       [
                         { id: 'left', icon: AlignLeft },
@@ -369,10 +363,10 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
                             align: id as TextAlign,
                           })
                         }
-                        className={`rounded-[3px] p-1 cursor-pointer ${
+                        className={`rounded-[4px] p-1 cursor-pointer ${
                           slot.align === id
-                            ? 'bg-white text-[#c85f34] shadow-xs'
-                            : 'text-[#6d7169]'
+                            ? 'bg-white text-[var(--accent)] shadow-xs'
+                            : 'text-[var(--text-muted)]'
                         }`}
                       >
                         <Icon className="h-3 w-3" />
@@ -419,7 +413,7 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
                       updateModuleSlot(module.id, slot.id, { assetId });
                     }}
                   >
-                    <SelectTrigger className="h-6 text-[10px]">
+                    <SelectTrigger className="h-6 text-[12px]">
                       <SelectValue placeholder="从 IP 素材库选择图片..." />
                     </SelectTrigger>
                     <SelectContent>
@@ -435,7 +429,7 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
 
                 <div className="grid grid-cols-2 gap-1.5">
                   <div>
-                    <span className="text-[10px] text-[#77796e]">适配方式</span>
+                    <span className="text-[12px] text-[var(--text-muted)]">适配方式</span>
                     <Select
                       value={slot.fit}
                       onValueChange={(v) =>
@@ -444,7 +438,7 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
                         })
                       }
                     >
-                      <SelectTrigger className="h-6 text-[11px]">
+                      <SelectTrigger className="h-6 text-[12px]">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -455,7 +449,7 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
                     </Select>
                   </div>
                   <div>
-                    <span className="text-[10px] text-[#77796e]">轮廓遮罩</span>
+                    <span className="text-[12px] text-[var(--text-muted)]">轮廓遮罩</span>
                     <Select
                       value={slot.maskShape ?? 'none'}
                       onValueChange={(v) =>
@@ -464,7 +458,7 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
                         })
                       }
                     >
-                      <SelectTrigger className="h-6 text-[11px]">
+                      <SelectTrigger className="h-6 text-[12px]">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -479,19 +473,19 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
                 </div>
 
                 <div>
-                  <span className="text-[10px] text-[#77796e]">角标文字</span>
+                  <span className="text-[12px] text-[var(--text-muted)]">角标文字</span>
                   <CommitInput
                     value={slot.caption ?? ''}
                     onCommit={(caption) =>
                       updateModuleSlot(module.id, slot.id, { caption })
                     }
                     placeholder="角标文字"
-                    className="h-6 text-[11px]"
+                    className="h-6 text-[12px]"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <div className="flex justify-between text-[10px] text-[#77796e]">
+                  <div className="flex justify-between text-[12px] text-[var(--text-muted)]">
                     <span>图片缩放</span>
                     <span className="studio-tabular">
                       {Math.round(slot.scale * 100)}%
@@ -514,7 +508,7 @@ export function SlotEditors({ module, onOpenImageCrop }: SlotEditorsProps) {
                 </div>
 
                 <div className="space-y-1">
-                  <div className="flex justify-between text-[10px] text-[#77796e]">
+                  <div className="flex justify-between text-[12px] text-[var(--text-muted)]">
                     <span>图片透明度</span>
                     <span className="studio-tabular">
                       {Math.round(slot.opacity * 100)}%
@@ -574,18 +568,18 @@ function SwatchEditor({
           onChange={(e) =>
             onChange({ hex: e.target.value.toUpperCase() }, true)
           }
-          className="h-7 w-8 shrink-0 cursor-pointer rounded border border-[#e1dfd5] bg-white p-0.5"
+          className="h-7 w-8 shrink-0 cursor-pointer rounded border border-[var(--border-default)] bg-white p-0.5"
         />
         <CommitInput
           value={slot.hex}
           onCommit={(hex) => onChange({ hex: hex.toUpperCase() })}
-          className="h-7 w-20 font-mono text-[11px]"
+          className="h-7 w-20 font-mono text-[12px]"
         />
         <CommitInput
           value={slot.name}
           onCommit={(name) => onChange({ name })}
           placeholder="色彩名称"
-          className="h-7 flex-1 text-[11px]"
+          className="h-7 flex-1 text-[12px]"
         />
       </div>
       <div className="grid grid-cols-[1fr_1fr_64px] gap-1.5">
@@ -593,13 +587,13 @@ function SwatchEditor({
           value={slot.cmyk ?? ''}
           onCommit={(cmyk) => onChange({ cmyk })}
           placeholder="CMYK 参数"
-          className="h-6 text-[10px]"
+          className="h-6 text-[12px]"
         />
         <CommitInput
           value={slot.usage ?? ''}
           onCommit={(usage) => onChange({ usage })}
           placeholder="用途说明"
-          className="h-6 text-[10px]"
+          className="h-6 text-[12px]"
         />
         <Input
           type="number"
@@ -613,7 +607,7 @@ function SwatchEditor({
             )
           }
           title="配色占比 (%)"
-          className="h-6 text-[10px] studio-tabular"
+          className="h-6 text-[12px] studio-tabular"
         />
       </div>
     </div>

@@ -78,7 +78,7 @@ export function AIConfigModal({ open, onOpenChange }: AIConfigModalProps) {
 
         <form onSubmit={handleSave} className="space-y-3">
           <div className="space-y-1">
-            <label className="text-xs font-medium text-[#252923]">
+            <label className="text-xs font-medium text-[var(--text-primary)]">
               AI 提供商模式
             </label>
             <Select
@@ -106,7 +106,7 @@ export function AIConfigModal({ open, onOpenChange }: AIConfigModalProps) {
             <>
               {config.provider === 'openai-compatible' && (
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-[#252923]">
+                  <label className="text-xs font-medium text-[var(--text-primary)]">
                     API Base URL
                   </label>
                   <Input
@@ -120,7 +120,7 @@ export function AIConfigModal({ open, onOpenChange }: AIConfigModalProps) {
               )}
 
               <div className="space-y-1">
-                <label className="text-xs font-medium text-[#252923]">
+                <label className="text-xs font-medium text-[var(--text-primary)]">
                   模型名称
                 </label>
                 <Input
@@ -137,7 +137,7 @@ export function AIConfigModal({ open, onOpenChange }: AIConfigModalProps) {
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-medium text-[#252923]">
+                <label className="text-xs font-medium text-[var(--text-primary)]">
                   API Key
                 </label>
                 <Input
@@ -154,10 +154,10 @@ export function AIConfigModal({ open, onOpenChange }: AIConfigModalProps) {
 
           {testResult && (
             <div
-              className={`flex items-center gap-2 rounded-[5px] border px-2.5 py-2 text-xs ${
+              className={`flex items-center gap-2 rounded-[6px] border px-2.5 py-2 text-xs ${
                 testResult.ok
-                  ? 'border-[#4b6657]/30 bg-[#eaf4ef] text-[#246649]'
-                  : 'border-[#a83427]/30 bg-[#fdf2f1] text-[#a83427]'
+                  ? 'border-[var(--success)]/30 bg-[var(--success-soft)] text-[var(--success)]'
+                  : 'border-[var(--danger)]/30 bg-[var(--danger-soft)] text-[var(--danger)]'
               }`}
             >
               {testResult.ok ? (

@@ -15,6 +15,7 @@ import {
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { CommitInput, CommitNumberField } from '@/components/ui/CommitInput';
+import { FontSelect } from '@/components/ui/FontSelect';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Select,
@@ -65,16 +66,16 @@ export function ModuleInspector({
     const hasGroup = selectedModules.some((m) => Boolean(m.groupId));
     return (
       <ScrollArea className="h-full">
-        <div className="divide-y divide-[#e8e6de]">
+        <div className="divide-y divide-[var(--border-default)]">
           <div className="flex items-center gap-2.5 px-3.5 py-3">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[6px] bg-[#f5eae3] text-[#c85f34]">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[6px] bg-[var(--accent-soft)] text-[var(--accent)]">
               <BoxSelect className="h-4 w-4" />
             </span>
             <div className="min-w-0 flex-1 leading-tight">
-              <strong className="block text-xs font-bold text-[#252923]">
+              <strong className="block text-xs font-bold text-[var(--text-primary)]">
                 已选择 {selectedModules.length} 个模块
               </strong>
-              <small className="text-[11px] text-[#77796e]">
+              <small className="text-[12px] text-[var(--text-muted)]">
                 批量对齐、分布、编组与图层管理
               </small>
             </div>
@@ -84,7 +85,7 @@ export function ModuleInspector({
           </div>
 
           <div className="space-y-2 px-3.5 py-3">
-            <span className="text-xs font-semibold text-[#252923]">批量对齐</span>
+            <span className="text-xs font-semibold text-[var(--text-primary)]">批量对齐</span>
             <div className="grid grid-cols-3 gap-1">
               {(
                 [
@@ -128,7 +129,7 @@ export function ModuleInspector({
           </div>
 
           <div className="space-y-2 px-3.5 py-3">
-            <span className="text-xs font-semibold text-[#252923]">
+            <span className="text-xs font-semibold text-[var(--text-primary)]">
               编组与批量操作
             </span>
             <div className="grid grid-cols-2 gap-1.5">
@@ -194,15 +195,15 @@ export function ModuleInspector({
   return (
     <div className="flex h-full flex-col">
       {/* Reference-style Selection Card */}
-      <div className="flex shrink-0 items-center gap-2.5 border-b border-[#e8e6de] px-3.5 py-2.5">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[6px] bg-[#f5eae3] text-[#c85f34]">
+      <div className="flex shrink-0 items-center gap-2.5 border-b border-[var(--border-default)] px-3.5 py-2.5">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[6px] bg-[var(--accent-soft)] text-[var(--accent)]">
           <BoxSelect className="h-4 w-4" />
         </span>
         <div className="min-w-0 flex-1 leading-tight">
-          <strong className="block truncate text-xs font-bold text-[#252923]">
+          <strong className="block truncate text-xs font-bold text-[var(--text-primary)]">
             {mod.name}
           </strong>
-          <small className="text-[10.5px] text-[#77796e]">
+          <small className="text-[12px] text-[var(--text-muted)]">
             {mod.locked ? '图层已锁定' : `层级 #${mod.zIndex + 1} · 可编辑模块`}
           </small>
         </div>
@@ -213,7 +214,7 @@ export function ModuleInspector({
           title={mod.locked ? '解锁模块' : '锁定模块'}
         >
           {mod.locked ? (
-            <Lock className="h-3.5 w-3.5 text-[#c85f34]" />
+            <Lock className="h-3.5 w-3.5 text-[var(--accent)]" />
           ) : (
             <Unlock className="h-3.5 w-3.5" />
           )}
@@ -221,35 +222,35 @@ export function ModuleInspector({
       </div>
 
       {/* Reference-style 设计 / 内容 + 画布 return */}
-      <div className="flex shrink-0 items-center border-b border-[#e8e6de] px-3">
+      <div className="flex shrink-0 items-center border-b border-[var(--border-default)] px-3">
         <button
           type="button"
           onClick={() => setSubTab('design')}
           className={`relative px-3 py-2 text-xs font-semibold cursor-pointer ${
-            subTab === 'design' ? 'text-[#c85f34]' : 'text-[#6d7169]'
+            subTab === 'design' ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
           }`}
         >
           设计
           {subTab === 'design' && (
-            <span className="absolute bottom-0 left-1.5 right-1.5 h-[2px] bg-[#c85f34]" />
+            <span className="absolute bottom-0 left-1.5 right-1.5 h-[2px] bg-[var(--accent)]" />
           )}
         </button>
         <button
           type="button"
           onClick={() => setSubTab('content')}
           className={`relative px-3 py-2 text-xs font-semibold cursor-pointer ${
-            subTab === 'content' ? 'text-[#c85f34]' : 'text-[#6d7169]'
+            subTab === 'content' ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
           }`}
         >
           内容 ({mod.slots.length})
           {subTab === 'content' && (
-            <span className="absolute bottom-0 left-1.5 right-1.5 h-[2px] bg-[#c85f34]" />
+            <span className="absolute bottom-0 left-1.5 right-1.5 h-[2px] bg-[var(--accent)]" />
           )}
         </button>
         <button
           type="button"
           onClick={clearSelection}
-          className="ml-auto px-2 py-1.5 text-[11px] font-medium text-[#6d7169] hover:text-[#c85f34] cursor-pointer"
+          className="ml-auto px-2 py-1.5 text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer"
         >
           返回画布
         </button>
@@ -257,11 +258,11 @@ export function ModuleInspector({
 
       <ScrollArea className="min-h-0 flex-1">
         {subTab === 'design' ? (
-          <div className="divide-y divide-[#e8e6de]">
+          <div className="divide-y divide-[var(--border-default)]">
             <details className="inspector-details" open>
-              <summary className="flex h-10 cursor-pointer items-center justify-between px-3.5 text-xs font-semibold text-[#252923]">
+              <summary className="flex h-10 cursor-pointer items-center justify-between px-3.5 text-xs font-semibold text-[var(--text-primary)]">
                 <span>位置与尺寸 (mm)</span>
-                <ChevronDown className="chevron-icon h-3.5 w-3.5 text-[#717669] transition-transform" />
+                <ChevronDown className="chevron-icon h-3.5 w-3.5 text-[var(--text-muted)] transition-transform" />
               </summary>
               <div className="space-y-2 px-3.5 pb-3.5">
                 <div className="grid grid-cols-2 gap-1.5">
@@ -313,7 +314,7 @@ export function ModuleInspector({
                 </div>
 
                 <div>
-                  <span className="text-[10px] text-[#77796e]">AI 布局重要度权重</span>
+                  <span className="text-[12px] text-[var(--text-muted)]">AI 布局重要度权重</span>
                   <Select
                     value={mod.importance}
                     onValueChange={(v) =>
@@ -322,7 +323,7 @@ export function ModuleInspector({
                       })
                     }
                   >
-                    <SelectTrigger className="mt-0.5 h-7 bg-[#fffefa]">
+                    <SelectTrigger className="mt-0.5 h-7 bg-[var(--surface-raised)]">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -337,13 +338,13 @@ export function ModuleInspector({
             </details>
 
             <details className="inspector-details" open>
-              <summary className="flex h-10 cursor-pointer items-center justify-between px-3.5 text-xs font-semibold text-[#252923]">
+              <summary className="flex h-10 cursor-pointer items-center justify-between px-3.5 text-xs font-semibold text-[var(--text-primary)]">
                 <span>外观与标题样式</span>
-                <ChevronDown className="chevron-icon h-3.5 w-3.5 text-[#717669] transition-transform" />
+                <ChevronDown className="chevron-icon h-3.5 w-3.5 text-[var(--text-muted)] transition-transform" />
               </summary>
               <div className="space-y-2.5 px-3.5 pb-3.5">
                 <div>
-                  <span className="text-[10px] text-[#77796e]">模块标题</span>
+                  <span className="text-[12px] text-[var(--text-muted)]">模块标题</span>
                   <CommitInput
                     value={mod.name}
                     onCommit={(name) => updateModule(mod.id, { name })}
@@ -353,7 +354,7 @@ export function ModuleInspector({
 
                 <div className="grid grid-cols-2 gap-1.5">
                   <div>
-                    <span className="text-[10px] text-[#77796e]">背景色</span>
+                    <span className="text-[12px] text-[var(--text-muted)]">背景色</span>
                     <div className="mt-0.5 flex items-center gap-1">
                       <input
                         type="color"
@@ -361,19 +362,19 @@ export function ModuleInspector({
                         onChange={(e) =>
                           updateStyle({ backgroundColor: e.target.value }, true)
                         }
-                        className="h-6 w-6 shrink-0 cursor-pointer rounded border border-[#e1dfd5] bg-white p-0.5"
+                        className="h-6 w-6 shrink-0 cursor-pointer rounded border border-[var(--border-default)] bg-white p-0.5"
                       />
                       <CommitInput
                         value={mod.style.backgroundColor}
                         onCommit={(backgroundColor) =>
                           updateStyle({ backgroundColor })
                         }
-                        className="h-6 font-mono text-[10px]"
+                        className="h-6 font-mono text-[12px]"
                       />
                     </div>
                   </div>
                   <div>
-                    <span className="text-[10px] text-[#77796e]">边框色</span>
+                    <span className="text-[12px] text-[var(--text-muted)]">边框色</span>
                     <div className="mt-0.5 flex items-center gap-1">
                       <input
                         type="color"
@@ -381,12 +382,12 @@ export function ModuleInspector({
                         onChange={(e) =>
                           updateStyle({ borderColor: e.target.value }, true)
                         }
-                        className="h-6 w-6 shrink-0 cursor-pointer rounded border border-[#e1dfd5] bg-white p-0.5"
+                        className="h-6 w-6 shrink-0 cursor-pointer rounded border border-[var(--border-default)] bg-white p-0.5"
                       />
                       <CommitInput
                         value={mod.style.borderColor}
                         onCommit={(borderColor) => updateStyle({ borderColor })}
-                        className="h-6 font-mono text-[10px]"
+                        className="h-6 font-mono text-[12px]"
                       />
                     </div>
                   </div>
@@ -414,7 +415,7 @@ export function ModuleInspector({
                 </div>
 
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-[#5b6257]">柔和投影</span>
+                  <span className="text-[12px] text-[var(--text-secondary)]">柔和投影</span>
                   <Switch
                     checked={mod.style.shadowEnabled}
                     onCheckedChange={(v) => updateStyle({ shadowEnabled: v })}
@@ -422,7 +423,7 @@ export function ModuleInspector({
                 </div>
 
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-[#5b6257]">显示标题栏</span>
+                  <span className="text-[12px] text-[var(--text-secondary)]">显示标题栏</span>
                   <Switch
                     checked={mod.showHeader}
                     onCheckedChange={(v) =>
@@ -439,7 +440,7 @@ export function ModuleInspector({
                         updateStyle({ headerStyle: v as HeaderStyle })
                       }
                     >
-                      <SelectTrigger className="h-7 bg-[#fffefa]">
+                      <SelectTrigger className="h-7 bg-[var(--surface-raised)]">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -449,16 +450,16 @@ export function ModuleInspector({
                         <SelectItem value="minimal">极简无装饰</SelectItem>
                       </SelectContent>
                     </Select>
-                    <div className="flex items-center gap-1 rounded-[5px] border border-[#e1dfd5] bg-[#fffefa] px-1.5">
+                    <div className="flex items-center gap-1 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] px-1.5">
                       <input
                         type="color"
                         value={mod.style.accentColor}
                         onChange={(e) =>
                           updateStyle({ accentColor: e.target.value }, true)
                         }
-                        className="h-5 w-5 shrink-0 cursor-pointer rounded border border-[#e1dfd5] p-0"
+                        className="h-5 w-5 shrink-0 cursor-pointer rounded border border-[var(--border-default)] p-0"
                       />
-                      <span className="font-mono text-[10px] text-[#5a5f56]">
+                      <span className="font-mono text-[12px] text-[var(--text-secondary)]">
                         {mod.style.accentColor}
                       </span>
                     </div>
@@ -467,7 +468,18 @@ export function ModuleInspector({
 
                 {mod.showHeader && (
                   <div className="space-y-1">
-                    <div className="flex justify-between text-[10px] text-[#77796e]">
+                    <span className="text-[12px] text-[var(--text-muted)]">标题字体</span>
+                    <FontSelect
+                      value={mod.style.titleFontFamily}
+                      onChange={(titleFontFamily) =>
+                        updateStyle({ titleFontFamily })
+                      }
+                      sampleText={mod.name}
+                      weight="700"
+                      ariaLabel="模块标题字体"
+                      className="h-7 bg-[var(--surface-raised)]"
+                    />
+                    <div className="flex justify-between text-[12px] text-[var(--text-muted)]">
                       <span>标题字号</span>
                       <span className="studio-tabular">
                         {mod.style.titleFontSizePt} pt
@@ -488,9 +500,9 @@ export function ModuleInspector({
             </details>
 
             <details className="inspector-details" open>
-              <summary className="flex h-10 cursor-pointer items-center justify-between px-3.5 text-xs font-semibold text-[#252923]">
+              <summary className="flex h-10 cursor-pointer items-center justify-between px-3.5 text-xs font-semibold text-[var(--text-primary)]">
                 <span>图层与快捷操作</span>
-                <ChevronDown className="chevron-icon h-3.5 w-3.5 text-[#717669] transition-transform" />
+                <ChevronDown className="chevron-icon h-3.5 w-3.5 text-[var(--text-muted)] transition-transform" />
               </summary>
               <div className="space-y-2 px-3.5 pb-4">
                 <div className="grid grid-cols-4 gap-1">
@@ -547,7 +559,7 @@ export function ModuleInspector({
                       deleteModules([mod.id]);
                       clearSelection();
                     }}
-                    className="text-[#a83427]"
+                    className="text-[var(--danger)]"
                   >
                     <Trash2 className="h-3 w-3" /> 删除模块
                   </Button>
@@ -557,8 +569,8 @@ export function ModuleInspector({
           </div>
         ) : (
           <div className="space-y-3 p-3.5">
-            <div className="space-y-2 rounded-[6px] border border-[#e8e6de] bg-[#fffefa] p-2.5">
-              <span className="text-[11px] font-semibold text-[#252923]">
+            <div className="space-y-2 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-2.5">
+              <span className="text-[12px] font-semibold text-[var(--text-primary)]">
                 内部结构排布模式
               </span>
               <Select
@@ -613,7 +625,7 @@ export function ModuleInspector({
               </div>
 
               <div className="flex items-center justify-between pt-0.5">
-                <span className="text-[11px] text-[#5b6257]">显示子区域角标</span>
+                <span className="text-[12px] text-[var(--text-secondary)]">显示子区域角标</span>
                 <Switch
                   checked={mod.showSlotLabels}
                   onCheckedChange={(v) =>

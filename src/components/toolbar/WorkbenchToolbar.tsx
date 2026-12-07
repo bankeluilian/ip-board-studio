@@ -107,9 +107,12 @@ export function WorkbenchToolbar({
           : '已保存';
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#e8e6de] bg-[#fbfaf7] px-2.5 py-1.5">
+    /* Desktop wraps the groups onto a second row when the window is narrow.
+       On phones wrapping costs a third of the viewport height, so the toolbar
+       becomes a single horizontally scrollable strip instead. */
+    <div className="flex flex-nowrap items-center justify-between gap-1.5 overflow-x-auto border-b border-[var(--border-default)] bg-[var(--surface-panel)] px-2.5 py-1.5 md:flex-wrap">
       {/* Left group: Selection, History, View Helpers, Align & Group */}
-      <div className="flex flex-wrap items-center gap-0.5">
+      <div className="flex shrink-0 flex-nowrap items-center gap-0.5 md:flex-wrap">
         <Button
           variant="ghost"
           size="icon-sm"
@@ -151,7 +154,7 @@ export function WorkbenchToolbar({
           aria-label="缩放比例"
           value={String(zoomPct)}
           onChange={(e) => setZoom(Number(e.target.value) / 100)}
-          className="h-6 rounded bg-transparent px-1 text-[11px] font-semibold text-[#474b42] studio-tabular focus:outline-none cursor-pointer"
+          className="h-6 rounded bg-transparent px-1 text-[12px] font-semibold text-[var(--text-secondary)] studio-tabular focus:outline-none cursor-pointer"
         >
           {zoomChoices.map((v) => (
             <option key={v} value={v}>
@@ -181,7 +184,7 @@ export function WorkbenchToolbar({
           size="xs"
           onClick={() => setPanningMode(!isPanningMode)}
           title="抓手平移画布 (或按住 Space 拖动)"
-          className={isPanningMode ? 'border-[#c85f34] text-[#a34c32]' : ''}
+          className={isPanningMode ? 'border-[var(--accent)] text-[var(--accent-text)]' : ''}
         >
           <Hand className="h-3 w-3" />
           平移
@@ -236,7 +239,7 @@ export function WorkbenchToolbar({
           variant={board.snapEnabled ? 'secondary' : 'ghost'}
           size="xs"
           onClick={() => updateBoardSettings({ snapEnabled: !board.snapEnabled })}
-          className={board.snapEnabled ? 'text-[#a34c32]' : ''}
+          className={board.snapEnabled ? 'text-[var(--accent-text)]' : ''}
           title="智能吸附开关"
         >
           <Magnet className="h-3 w-3" />
@@ -345,24 +348,24 @@ export function WorkbenchToolbar({
               }}
               title="删除未锁定模块 (Delete)"
             >
-              <Trash2 className="h-3.5 w-3.5 text-[#a83427]" />
+              <Trash2 className="h-3.5 w-3.5 text-[var(--danger)]" />
             </Button>
           </>
         )}
       </div>
 
       {/* Right group: AI Studio + Model Config + Save + Export */}
-      <div className="flex flex-wrap items-center gap-1">
+      <div className="flex shrink-0 flex-nowrap items-center gap-1 md:flex-wrap">
         <Button variant="outline" size="xs" onClick={onOpenAIPlanner}>
-          <Sparkles className="h-3 w-3 text-[#c85f34]" />
+          <Sparkles className="h-3 w-3 text-[var(--accent)]" />
           AI 内容规划
         </Button>
         <Button variant="outline" size="xs" onClick={onOpenAILayout}>
-          <LayoutTemplate className="h-3 w-3 text-[#c85f34]" />
+          <LayoutTemplate className="h-3 w-3 text-[var(--accent)]" />
           AI 自动布局
         </Button>
         <Button variant="outline" size="xs" onClick={onOpenAIStyle}>
-          <Palette className="h-3 w-3 text-[#c85f34]" />
+          <Palette className="h-3 w-3 text-[var(--accent)]" />
           AI 风格提取
         </Button>
         <Button
@@ -386,7 +389,7 @@ export function WorkbenchToolbar({
           存为模板
         </Button>
 
-        <span className="text-[11px] text-[#77796e]">{saveStatusText}</span>
+        <span className="text-[12px] text-[var(--text-muted)]">{saveStatusText}</span>
         <Button
           variant="secondary"
           size="xs"

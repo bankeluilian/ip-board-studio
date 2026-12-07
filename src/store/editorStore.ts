@@ -18,6 +18,11 @@ interface EditorStoreState {
   styleClipboard: ModuleStyle | null;
   isPanningMode: boolean;
   fitVersion: number;
+  /** Bumped whenever a web font finishes loading, so the canvas redraws. */
+  fontEpoch: number;
+  leftPanelOpen: boolean;
+  rightPanelOpen: boolean;
+  pagesBarOpen: boolean;
 
   setRoute: (route: AppRoute) => void;
   selectModules: (ids: string[]) => void;
@@ -33,6 +38,12 @@ interface EditorStoreState {
   setStyleClipboard: (style: ModuleStyle | null) => void;
   setPanningMode: (enabled: boolean) => void;
   requestFit: () => void;
+  bumpFontEpoch: () => void;
+  toggleLeftPanel: () => void;
+  toggleRightPanel: () => void;
+  togglePagesBar: () => void;
+  /** Collapse or expand everything at once — the "focus on the canvas" key. */
+  toggleAllPanels: () => void;
 }
 
 export const useEditorStore = create<EditorStoreState>((set) => ({
@@ -49,6 +60,10 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
   styleClipboard: null,
   isPanningMode: false,
   fitVersion: 0,
+  fontEpoch: 0,
+  leftPanelOpen: true,
+  rightPanelOpen: true,
+  pagesBarOpen: true,
 
   setRoute: (route) => set({ activeRoute: route }),
   selectModules: (ids) =>
@@ -79,4 +94,21 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
   setStyleClipboard: (styleClipboard) => set({ styleClipboard }),
   setPanningMode: (isPanningMode) => set({ isPanningMode }),
   requestFit: () => set((state) => ({ fitVersion: state.fitVersion + 1 })),
+  bumpFontEpoch: () => set((state) => ({ fontEpoch: state.fontEpoch + 1 })),
+  toggleLeftPanel: () =>
+    set((state) => ({ leftPanelOpen: !state.leftPanelOpen })),
+  toggleRightPanel: () =>
+    set((state) => ({ rightPanelOpen: !state.rightPanelOpen })),
+  togglePagesBar: () =>
+    set((state) => ({ pagesBarOpen: !state.pagesBarOpen })),
+  toggleAllPanels: () =>
+    set((state) => {
+      const anyOpen =
+        state.leftPanelOpen || state.rightPanelOpen || state.pagesBarOpen;
+      return {
+        leftPanelOpen: !anyOpen,
+        rightPanelOpen: !anyOpen,
+        pagesBarOpen: !anyOpen,
+      };
+    }),
 }));

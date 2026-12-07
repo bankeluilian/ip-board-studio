@@ -1,0 +1,9 @@
+/* Ma Shan Zheng — woff2 only, bundled locally so boards render identically offline.
+   font-display: block avoids a fallback flash on the canvas. */
+@font-face {
+  font-family: 'Ma Shan Zheng';
+  font-style: normal;
+  font-display: block;
+  font-weight: 400;
+  src: url('../../../node_modules/@fontsource/ma-shan-zheng/files/ma-shan-zheng-chinese-simplified-400-normal.woff2') format('woff2');
+}

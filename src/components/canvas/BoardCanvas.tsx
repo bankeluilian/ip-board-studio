@@ -27,6 +27,7 @@ import {
 import type { Board } from '@/schemas/board';
 import type { ModuleDefinition, ModuleInstance } from '@/schemas/module';
 import type { Asset, Theme } from '@/schemas/project';
+import { getFontStack } from '@/services/fonts';
 import { useEditorStore } from '@/store/editorStore';
 import { useProjectStore } from '@/store/projectStore';
 import { readImageFileAsDataUrl } from '@/utils/image';
@@ -93,6 +94,7 @@ export function BoardCanvas({
   const spacingGuides = useEditorStore((s) => s.spacingGuides);
   const isPanningMode = useEditorStore((s) => s.isPanningMode);
   const fitVersion = useEditorStore((s) => s.fitVersion);
+  const fontEpoch = useEditorStore((s) => s.fontEpoch);
   const styleClipboard = useEditorStore((s) => s.styleClipboard);
 
   const selectModules = useEditorStore((s) => s.selectModules);
@@ -204,6 +206,13 @@ export function BoardCanvas({
   useEffect(() => {
     fitBoard();
   }, [board.id, board.widthMm, board.heightMm, fitVersion, fitBoard]);
+
+  // A web font finishing its load does not change any props, so Konva would
+  // keep the fallback glyphs on screen until the next interaction.
+  useEffect(() => {
+    if (fontEpoch === 0) return;
+    stageRef.current?.draw();
+  }, [fontEpoch]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -750,31 +759,31 @@ export function BoardCanvas({
     : undefined;
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#eeeee8]">
+    <div className="flex h-full flex-col overflow-hidden bg-[var(--surface-sunken)]">
       {/* Reference-style top canvas heading bar */}
-      <div className="flex h-9 shrink-0 items-center justify-between border-b border-[#e2e0d6] bg-[#f6f5ee] px-3.5 text-xs">
-        <div className="flex items-center gap-2 font-semibold text-[#42483d]">
-          <Scan className="h-3.5 w-3.5 text-[#c85f34]" />
+      <div className="flex h-9 shrink-0 items-center justify-between border-b border-[var(--border-default)] bg-[var(--surface-page)] px-3.5 text-xs">
+        <div className="flex items-center gap-2 font-semibold text-[var(--text-secondary)]">
+          <Scan className="h-3.5 w-3.5 text-[var(--accent)]" />
           <span>展板画布</span>
         </div>
-        <div className="flex items-center gap-2.5 text-[11px] text-[#666b60] studio-tabular">
+        <div className="flex items-center gap-2.5 text-[12px] text-[var(--text-muted)] studio-tabular">
           {cursorMm && (
             <>
               <span>
                 光标 {cursorMm.x}, {cursorMm.y} mm
               </span>
-              <span className="h-1 w-1 rounded-full bg-[#9a9e91]" />
+              <span className="h-1 w-1 rounded-full bg-[var(--text-muted)]" />
             </>
           )}
           <span>
             {roundMm(board.widthMm)} × {roundMm(board.heightMm)} mm
           </span>
-          <span className="h-1 w-1 rounded-full bg-[#9a9e91]" />
+          <span className="h-1 w-1 rounded-full bg-[var(--text-muted)]" />
           <span>{board.dpi} DPI</span>
           {board.bleedMm > 0 && (
             <>
-              <span className="h-1 w-1 rounded-full bg-[#9a9e91]" />
-              <span className="text-[#c85f34]">出血 +{board.bleedMm}mm</span>
+              <span className="h-1 w-1 rounded-full bg-[var(--text-muted)]" />
+              <span className="text-[var(--accent)]">出血 +{board.bleedMm}mm</span>
             </>
           )}
         </div>
@@ -793,7 +802,7 @@ export function BoardCanvas({
         onMouseLeave={() => setCursorMm(null)}
         className={`canvas-drafting-mat relative min-h-0 flex-1 overflow-hidden select-none ${
           panModeActive ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
-        } ${isOver ? 'ring-2 ring-inset ring-[#c85f34]/60' : ''}`}
+        } ${isOver ? 'ring-2 ring-inset ring-[var(--accent)]/60' : ''}`}
       >
         {showRulers && (
           <BoardRulers
@@ -808,16 +817,16 @@ export function BoardCanvas({
 
         {/* Paper title pill positioned cleanly ABOVE paper edge */}
         <div
-          className="pointer-events-none absolute z-10 flex items-center gap-1.5 text-[11px] font-semibold text-[#565c50]"
+          className="pointer-events-none absolute z-10 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--text-secondary)]"
           style={{
             left: Math.max(32, panX),
             top: Math.max(22, panY - 21),
           }}
         >
-          <span className="h-1.5 w-1.5 rounded-[2px] bg-[#4b6657]" />
+          <span className="h-1.5 w-1.5 rounded-[4px] bg-[var(--success)]" />
           <span className="truncate max-w-[280px]">{board.title}</span>
           {panModeActive && (
-            <span className="rounded bg-[#f5eae3] px-1.5 py-0.5 text-[10px] text-[#a34c32]">
+            <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[12px] text-[var(--accent-text)]">
               抓手平移中
             </span>
           )}
@@ -867,7 +876,7 @@ export function BoardCanvas({
               width={boardWpx}
               height={boardHpx}
               fill={board.backgroundColor}
-              shadowColor="#383e2b"
+              shadowColor="var(--text-primary)"
               shadowBlur={24}
               shadowOpacity={0.14}
               shadowOffsetY={6}
@@ -958,7 +967,7 @@ export function BoardCanvas({
                 y={marginPx}
                 width={Math.max(10, boardWpx - marginPx * 2)}
                 height={Math.max(10, boardHpx - marginPx * 2)}
-                stroke="#8a8270"
+                stroke="var(--text-muted)"
                 strokeOpacity={0.48}
                 strokeWidth={1 / Math.max(zoom, 0.3)}
                 dash={[5 / Math.max(zoom, 0.3), 4 / Math.max(zoom, 0.3)]}
@@ -981,7 +990,7 @@ export function BoardCanvas({
                   <Line
                     key={idx}
                     points={pts}
-                    stroke="#252923"
+                    stroke="var(--text-primary)"
                     strokeWidth={0.8 / Math.max(zoom, 0.3)}
                   />
                 ))}
@@ -998,7 +1007,7 @@ export function BoardCanvas({
                   text={board.headerTitle}
                   fontSize={ptToStagePx(13)}
                   fontStyle="bold"
-                  fontFamily={theme.titleFont}
+                  fontFamily={getFontStack(theme.titleFont)}
                   fill={theme.primaryColor}
                 />
                 <Text
@@ -1007,7 +1016,7 @@ export function BoardCanvas({
                   width={boardWpx - marginPx * 2 - mmToStagePx(3)}
                   text={board.headerSubtitle}
                   fontSize={ptToStagePx(7.5)}
-                  fontFamily={theme.bodyFont}
+                  fontFamily={getFontStack(theme.bodyFont)}
                   fill={theme.mutedTextColor}
                   letterSpacing={1.2}
                 />
@@ -1098,13 +1107,13 @@ export function BoardCanvas({
 
         {/* Live Coordinate / Dimension HUD while dragging or resizing */}
         {liveHud && (
-          <div className="pointer-events-none absolute bottom-3 left-8 z-20 rounded-[4px] bg-[#252923]/90 px-2.5 py-1 text-[11px] font-medium text-white studio-tabular shadow-sm">
+          <div className="pointer-events-none absolute bottom-3 left-8 z-20 rounded-[4px] bg-[var(--text-primary)]/90 px-2.5 py-1 text-[12px] font-medium text-white studio-tabular shadow-sm">
             {liveHud}
           </div>
         )}
 
         {/* Zoom readout pill */}
-        <div className="pointer-events-none absolute bottom-3 right-3 z-10 rounded-[4px] border border-[#e1dfd5] bg-[#fffefa]/90 px-2 py-0.5 text-[11px] text-[#5a5f56] studio-tabular shadow-xs">
+        <div className="pointer-events-none absolute bottom-3 right-3 z-10 rounded-[4px] border border-[var(--border-default)] bg-[var(--surface-raised)] px-2 py-0.5 text-[12px] text-[var(--text-secondary)] studio-tabular shadow-xs">
           {Math.round(zoom * 100)}%
         </div>
       </div>
@@ -1113,7 +1122,7 @@ export function BoardCanvas({
       {contextMenu && contextMod && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="fixed z-50 w-48 rounded-[6px] border border-[#dedad0] bg-[#fffefa] p-1 text-xs text-[#252923] shadow-lg"
+          className="fixed z-50 w-48 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-1 text-xs text-[var(--text-primary)] shadow-lg"
           style={{
             left: Math.min(window.innerWidth - 205, contextMenu.x),
             top: Math.min(window.innerHeight - 310, contextMenu.y),
@@ -1121,7 +1130,7 @@ export function BoardCanvas({
         >
           <button
             type="button"
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[#f1ede5]"
+            className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[var(--surface-sunken)]"
             onClick={() => {
               reorderZIndex([contextMod.id], 'front');
               setContextMenu(null);
@@ -1131,7 +1140,7 @@ export function BoardCanvas({
           </button>
           <button
             type="button"
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[#f1ede5]"
+            className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[var(--surface-sunken)]"
             onClick={() => {
               reorderZIndex([contextMod.id], 'forward');
               setContextMenu(null);
@@ -1141,7 +1150,7 @@ export function BoardCanvas({
           </button>
           <button
             type="button"
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[#f1ede5]"
+            className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[var(--surface-sunken)]"
             onClick={() => {
               reorderZIndex([contextMod.id], 'backward');
               setContextMenu(null);
@@ -1151,7 +1160,7 @@ export function BoardCanvas({
           </button>
           <button
             type="button"
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[#f1ede5]"
+            className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[var(--surface-sunken)]"
             onClick={() => {
               reorderZIndex([contextMod.id], 'back');
               setContextMenu(null);
@@ -1160,11 +1169,11 @@ export function BoardCanvas({
             <ArrowDownToLine className="h-3.5 w-3.5" /> 置于底层
           </button>
 
-          <div className="my-1 h-px bg-[#e8e6de]" />
+          <div className="my-1 h-px bg-[var(--border-default)]" />
 
           <button
             type="button"
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[#f1ede5]"
+            className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[var(--surface-sunken)]"
             onClick={() => {
               toggleLockModules([contextMod.id]);
               setContextMenu(null);
@@ -1177,7 +1186,7 @@ export function BoardCanvas({
           {selectedModuleIds.length >= 2 && (
             <button
               type="button"
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[#f1ede5]"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[var(--surface-sunken)]"
               onClick={() => {
                 groupModules(selectedModuleIds);
                 setContextMenu(null);
@@ -1189,7 +1198,7 @@ export function BoardCanvas({
           {contextMod.groupId && (
             <button
               type="button"
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[#f1ede5]"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[var(--surface-sunken)]"
               onClick={() => {
                 ungroupModules([contextMod.id]);
                 setContextMenu(null);
@@ -1199,11 +1208,11 @@ export function BoardCanvas({
             </button>
           )}
 
-          <div className="my-1 h-px bg-[#e8e6de]" />
+          <div className="my-1 h-px bg-[var(--border-default)]" />
 
           <button
             type="button"
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[#f1ede5]"
+            className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[var(--surface-sunken)]"
             onClick={() => {
               setStyleClipboard(structuredClone(contextMod.style));
               setContextMenu(null);
@@ -1214,7 +1223,7 @@ export function BoardCanvas({
           {styleClipboard && !contextMod.locked && (
             <button
               type="button"
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[#f1ede5]"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[var(--surface-sunken)]"
               onClick={() => {
                 updateModule(contextMod.id, { style: structuredClone(styleClipboard) });
                 setContextMenu(null);
@@ -1226,7 +1235,7 @@ export function BoardCanvas({
           {contextMod.slots.some((s) => s.type === 'image') && !contextMod.locked && (
             <button
               type="button"
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[#f1ede5]"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[var(--surface-sunken)]"
               onClick={() => {
                 updateModule(contextMod.id, {
                   slots: contextMod.slots.map((s) =>
@@ -1251,11 +1260,11 @@ export function BoardCanvas({
             </button>
           )}
 
-          <div className="my-1 h-px bg-[#e8e6de]" />
+          <div className="my-1 h-px bg-[var(--border-default)]" />
 
           <button
             type="button"
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[#f1ede5]"
+            className="flex w-full items-center gap-2 rounded px-2 py-1.5 hover:bg-[var(--surface-sunken)]"
             onClick={() => {
               const ids = duplicateModules([contextMod.id]);
               if (ids.length > 0) selectModules(ids);
@@ -1267,7 +1276,7 @@ export function BoardCanvas({
           <button
             type="button"
             disabled={contextMod.locked}
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-[#a83427] hover:bg-[#fdf2f1] disabled:opacity-40"
+            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-[var(--danger)] hover:bg-[var(--danger-soft)] disabled:opacity-40"
             onClick={() => {
               deleteModules([contextMod.id]);
               clearSelection();

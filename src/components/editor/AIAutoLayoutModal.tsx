@@ -106,20 +106,20 @@ export function AIAutoLayoutModal({
                 onClick={() => setScheme(item.id)}
                 className={`cursor-pointer rounded-[6px] border p-2.5 transition-colors ${
                   scheme === item.id
-                    ? 'border-[#c85f34] bg-[#f5eae3]/50'
-                    : 'border-[#e8e6de] bg-[#fffefa] hover:bg-[#fbfaf7]'
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50'
+                    : 'border-[var(--border-default)] bg-[var(--surface-raised)] hover:bg-[var(--surface-panel)]'
                 }`}
               >
-                <div className="text-xs font-semibold text-[#252923]">
+                <div className="text-xs font-semibold text-[var(--text-primary)]">
                   {item.title}
                 </div>
-                <p className="mt-0.5 text-[11px] text-[#6d7169]">{item.desc}</p>
+                <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">{item.desc}</p>
               </div>
             ))}
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-medium text-[#252923]">
+            <label className="text-xs font-medium text-[var(--text-primary)]">
               指定视觉重点模块
             </label>
             <Select value={focusId} onValueChange={setFocusId}>
@@ -140,14 +140,14 @@ export function AIAutoLayoutModal({
           </div>
 
           {lockedCount > 0 && (
-            <div className="flex items-center gap-1.5 rounded-[5px] border border-[#e8e6de] bg-[#fbfaf7] px-2.5 py-1.5 text-[11px] text-[#5a5f56]">
-              <Lock className="h-3.5 w-3.5 text-[#c85f34]" />
+            <div className="flex items-center gap-1.5 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] px-2.5 py-1.5 text-[12px] text-[var(--text-secondary)]">
+              <Lock className="h-3.5 w-3.5 text-[var(--accent)]" />
               当前画布有 {lockedCount} 个已锁定模块，自动布局将自动避让它们。
             </div>
           )}
 
           {lastSummary && (
-            <div className="rounded-[5px] border border-[#4b6657]/30 bg-[#eaf4ef] px-2.5 py-1.5 text-[11px] text-[#246649]">
+            <div className="rounded-[6px] border border-[var(--success)]/30 bg-[var(--success-soft)] px-2.5 py-1.5 text-[12px] text-[var(--success)]">
               {lastSummary}
             </div>
           )}

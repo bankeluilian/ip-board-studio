@@ -169,17 +169,15 @@ describe('UI Components Integration', () => {
     expect(screen.getByText('展板交付质检评分')).toBeInTheDocument();
   });
 
-  it('mounts full WorkbenchPage with permanently fixed 3-column panels and switches right-panel tabs cleanly', async () => {
+  it('mounts full WorkbenchPage with collapsible 3-column panels and switches right-panel tabs cleanly', async () => {
     await useProjectStore.getState().openProject('proj_sample_huiweng');
     render(<WorkbenchPage />);
 
-    // Fixed left, center, bottom strip, and right panels always rendered (no drawer collapse buttons)
+    // All three columns plus the bottom strip render expanded by default.
     expect(screen.getByText('模块与素材库')).toBeInTheDocument();
     expect(screen.getByText('展板画布')).toBeInTheDocument();
     expect(screen.getByText('系列展板')).toBeInTheDocument();
     expect(screen.getByText('属性检查与实时输出')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '模块与素材' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '属性与提示词' })).not.toBeInTheDocument();
 
     // Switch left panel to 图层 and select 角色主视觉
     fireEvent.click(screen.getByRole('button', { name: /图层/ }));
@@ -199,5 +197,37 @@ describe('UI Components Integration', () => {
     // Switch right-panel top tab to 质检
     fireEvent.click(screen.getByRole('button', { name: /质检/ }));
     expect(screen.getByText('展板交付质检评分')).toBeInTheDocument();
+  });
+
+  it('collapses each side panel to a rail and restores it', async () => {
+    await useProjectStore.getState().openProject('proj_sample_huiweng');
+    render(<WorkbenchPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: '收起模块与素材库' }));
+    expect(screen.queryByText('模块与素材库')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '展开模块库' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '收起属性检查面板' }));
+    expect(screen.queryByText('属性检查与实时输出')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '展开属性' })).toBeInTheDocument();
+
+    // Restore both from the rails.
+    fireEvent.click(screen.getByRole('button', { name: '展开模块库' }));
+    fireEvent.click(screen.getByRole('button', { name: '展开属性' }));
+    expect(screen.getByText('模块与素材库')).toBeInTheDocument();
+    expect(screen.getByText('属性检查与实时输出')).toBeInTheDocument();
+  });
+
+  it('collapses the bottom pages bar to a thin strip and back', async () => {
+    await useProjectStore.getState().openProject('proj_sample_huiweng');
+    render(<WorkbenchPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: '收起系列展板' }));
+    expect(screen.getByRole('button', { name: '展开系列展板' })).toBeInTheDocument();
+    // The sync/add actions only exist in the expanded bar.
+    expect(screen.queryByRole('button', { name: /新增展板/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '展开系列展板' }));
+    expect(screen.getByRole('button', { name: /新增展板/ })).toBeInTheDocument();
   });
 });

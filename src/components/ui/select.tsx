@@ -14,14 +14,14 @@ export const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      'flex h-7 w-full items-center justify-between rounded-[5px] border border-[#e1dfd8] bg-white px-2.5 text-xs text-[#1f2124] focus:border-[#d46b2c] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+      'flex h-8 w-full items-center justify-between rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] px-2.5 text-[13px] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] focus:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:h-10',
       className,
     )}
     {...props}
   >
     <span className="truncate">{children}</span>
     <SelectPrimitive.Icon asChild>
-      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#8a8d94]" />
+      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
     </SelectPrimitive.Icon>
   </SelectPrimitive.Trigger>
 ));
@@ -36,7 +36,7 @@ export const SelectContent = React.forwardRef<
       ref={ref}
       position={position}
       className={cn(
-        'z-50 max-h-64 min-w-[8rem] overflow-hidden rounded-[6px] border border-[#e1dfd8] bg-white text-[#1f2124] shadow-md',
+        'z-50 max-h-64 min-w-[8rem] overflow-hidden rounded-[6px] border border-[var(--border-default)] bg-white text-[var(--text-primary)] shadow-md',
         position === 'popper' && 'translate-y-1',
         className,
       )}
@@ -55,17 +55,29 @@ export const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex w-full cursor-pointer select-none items-center rounded-[4px] py-1.5 pl-6 pr-2 text-xs outline-none focus:bg-[#f6f5f2] data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+      'relative flex w-full cursor-pointer select-none items-center rounded-[4px] py-1.5 pl-6 pr-2 text-xs outline-none focus:bg-[var(--surface-page)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
       className,
     )}
     {...props}
   >
     <span className="absolute left-1.5 flex h-3.5 w-3.5 items-center justify-center">
       <SelectPrimitive.ItemIndicator>
-        <Check className="h-3 w-3 text-[#d46b2c]" />
+        <Check className="h-3 w-3 text-[var(--accent)]" />
       </SelectPrimitive.ItemIndicator>
     </span>
     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
   </SelectPrimitive.Item>
 ));
 SelectItem.displayName = 'SelectItem';
+
+export const SelectLabel = React.forwardRef<
+  React.ComponentRef<typeof SelectPrimitive.Label>,
+  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Label>
+>(({ className, ...props }, ref) => (
+  <SelectPrimitive.Label
+    ref={ref}
+    className={cn('px-2 py-1 text-[12px] text-[var(--text-muted)]', className)}
+    {...props}
+  />
+));
+SelectLabel.displayName = 'SelectLabel';

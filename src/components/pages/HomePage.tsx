@@ -47,7 +47,7 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
   const featuredTemplates = BUILTIN_TEMPLATES.slice(0, 4);
 
   return (
-    <div className="h-full overflow-y-auto bg-[#f6f5f2]">
+    <div className="h-full overflow-y-auto bg-[var(--surface-page)]">
       <input
         ref={importRef}
         type="file"
@@ -58,17 +58,21 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
 
       <div className="mx-auto max-w-6xl space-y-8 px-6 py-8">
         {/* Hero Header */}
-        <section className="grid gap-6 rounded-[8px] border border-[#e1dfd8] bg-white p-6 lg:grid-cols-[1.25fr_1fr]">
+        <section className="grid gap-6 rounded-[8px] border border-[var(--border-default)] bg-white p-6 lg:grid-cols-[1.25fr_1fr]">
           <div className="flex flex-col justify-between space-y-5">
             <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Badge variant="accent">Modular IP Design Board Builder</Badge>
+              {/* Badges wrap as a group; the English tagline is hidden on narrow
+                  screens where it only wraps into two ragged lines. */}
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="accent" className="hidden sm:inline-flex">
+                  Modular IP Design Board Builder
+                </Badge>
                 <Badge variant="outline">A3 / A4 · 300 DPI · 毫米精确标尺</Badge>
               </div>
-              <h1 className="text-2xl font-semibold tracking-tight text-[#1f2124]">
+              <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
                 IP Board Studio — 专业模块化 IP 形象展板在线编辑器
               </h1>
-              <p className="max-w-2xl text-xs leading-relaxed text-[#5a5d64]">
+              <p className="max-w-2xl text-xs leading-relaxed text-[var(--text-secondary)]">
                 面向 IP 角色设计师与文创团队的模块化排版工作台。从 8 大类可编辑 IP 模块库拖拽板块至真实毫米画布，通过屏幕像素级智能吸附完成严谨排版，一键触发 AI 内容规划与三方案自动布局，并实时编译与画布完全一致的 AI 绘图提示词及 300 DPI 印刷级导出。
               </p>
             </div>
@@ -99,13 +103,13 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
 
           {/* Live Sample Series Preview Card */}
           {sampleProject && (
-            <div className="flex flex-col justify-between rounded-[6px] border border-[#e1dfd8] bg-[#faf8f4] p-4">
+            <div className="flex flex-col justify-between rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <span className="text-[11px] font-medium text-[#d46b2c]">
+                  <span className="text-[12px] font-medium text-[var(--accent)]">
                     内置示例系列展板（5 页全套）
                   </span>
-                  <h2 className="text-sm font-semibold text-[#1f2124]">
+                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
                     {sampleProject.name}
                   </h2>
                 </div>
@@ -132,7 +136,7 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
                       modules={b.modules}
                       className="h-32"
                     />
-                    <p className="truncate text-[10px] text-[#5a5d64]">
+                    <p className="truncate text-[12px] text-[var(--text-secondary)]">
                       {b.title}
                     </p>
                   </div>
@@ -168,13 +172,13 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
           ].map(({ icon: Icon, title, desc }) => (
             <div
               key={title}
-              className="rounded-[6px] border border-[#e1dfd8] bg-white p-4"
+              className="rounded-[6px] border border-[var(--border-default)] bg-white p-4"
             >
-              <Icon className="h-4 w-4 text-[#d46b2c]" />
-              <h3 className="mt-2.5 text-xs font-semibold text-[#1f2124]">
+              <Icon className="h-4 w-4 text-[var(--accent)]" />
+              <h3 className="mt-2.5 text-xs font-semibold text-[var(--text-primary)]">
                 {title}
               </h3>
-              <p className="mt-1 text-[11px] leading-relaxed text-[#6e7178]">
+              <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-muted)]">
                 {desc}
               </p>
             </div>
@@ -184,7 +188,7 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
         {/* Recent Projects */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[#1f2124]">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
               最近编辑项目
             </h2>
             <Button
@@ -209,7 +213,7 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
                     clearSelection();
                     setRoute('workbench');
                   }}
-                  className="group flex cursor-pointer items-center gap-3 rounded-[6px] border border-[#e1dfd8] bg-white p-3 transition-colors hover:border-[#d46b2c]"
+                  className="group flex cursor-pointer items-center gap-3 rounded-[6px] border border-[var(--border-default)] bg-white p-3 transition-colors hover:border-[var(--accent)]"
                 >
                   {activeBoard && (
                     <BoardMiniPreview
@@ -222,13 +226,13 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
                     />
                   )}
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="truncate text-xs font-semibold text-[#1f2124] group-hover:text-[#d46b2c]">
+                    <div className="truncate text-xs font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)]">
                       {proj.name}
                     </div>
-                    <p className="line-clamp-2 text-[11px] text-[#6e7178]">
+                    <p className="line-clamp-2 text-[12px] text-[var(--text-muted)]">
                       {proj.themePrompt}
                     </p>
-                    <div className="flex items-center gap-2 pt-1 text-[10px] text-[#8a8d94]">
+                    <div className="flex items-center gap-2 pt-1 text-[12px] text-[var(--text-muted)]">
                       <span>{proj.boards.length} 张展板</span>
                       <span>·</span>
                       <span>
@@ -236,7 +240,7 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
                       </span>
                     </div>
                   </div>
-                  <FolderOpen className="h-4 w-4 shrink-0 text-[#b0ada4] group-hover:text-[#d46b2c]" />
+                  <FolderOpen className="h-4 w-4 shrink-0 text-[var(--border-strong)] group-hover:text-[var(--accent)]" />
                 </div>
               );
             })}
@@ -246,7 +250,7 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
         {/* Recommended Templates */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[#1f2124]">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
               可编辑模板推荐
             </h2>
             <Button
@@ -262,7 +266,7 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
             {featuredTemplates.map((tpl) => (
               <div
                 key={tpl.id}
-                className="flex flex-col justify-between rounded-[6px] border border-[#e1dfd8] bg-white p-3"
+                className="flex flex-col justify-between rounded-[6px] border border-[var(--border-default)] bg-white p-3"
               >
                 <div className="space-y-2">
                   <BoardMiniPreview
@@ -276,10 +280,10 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
                   />
                   <div>
                     <Badge variant="outline">{tpl.category}</Badge>
-                    <h3 className="mt-1.5 text-xs font-semibold text-[#1f2124]">
+                    <h3 className="mt-1.5 text-xs font-semibold text-[var(--text-primary)]">
                       {tpl.name}
                     </h3>
-                    <p className="mt-0.5 line-clamp-2 text-[11px] text-[#6e7178]">
+                    <p className="mt-0.5 line-clamp-2 text-[12px] text-[var(--text-muted)]">
                       {tpl.description}
                     </p>
                   </div>

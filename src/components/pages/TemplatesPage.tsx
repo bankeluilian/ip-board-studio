@@ -38,12 +38,12 @@ export function TemplatesPage() {
   }, [allTemplates, selectedCategory]);
 
   return (
-    <div className="h-full overflow-y-auto bg-[#f6f5f2]">
+    <div className="h-full overflow-y-auto bg-[var(--surface-page)]">
       <div className="mx-auto max-w-6xl space-y-6 px-6 py-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-lg font-semibold text-[#1f2124]">模板中心</h1>
-            <p className="text-xs text-[#6e7178]">
+            <h1 className="text-lg font-semibold text-[var(--text-primary)]">模板中心</h1>
+            <p className="text-xs text-[var(--text-muted)]">
               全部模板均为真实可编辑的模块化结构配置（含位置、尺寸、内嵌槽位与主题规范），导入后可自由调整。
             </p>
           </div>
@@ -55,10 +55,10 @@ export function TemplatesPage() {
           <button
             type="button"
             onClick={() => setSelectedCategory('all')}
-            className={`rounded-[5px] border px-2.5 py-1 text-xs transition-colors cursor-pointer ${
+            className={`rounded-[6px] border px-2.5 py-1 text-xs transition-colors cursor-pointer ${
               selectedCategory === 'all'
-                ? 'border-[#d46b2c] bg-[#f7ece4] font-medium text-[#b4531d]'
-                : 'border-[#e1dfd8] bg-white text-[#5a5d64] hover:bg-[#efede8]'
+                ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-medium text-[var(--accent-text)]'
+                : 'border-[var(--border-default)] bg-white text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)]'
             }`}
           >
             全部分类
@@ -68,10 +68,10 @@ export function TemplatesPage() {
               key={cat}
               type="button"
               onClick={() => setSelectedCategory(cat)}
-              className={`rounded-[5px] border px-2.5 py-1 text-xs transition-colors cursor-pointer ${
+              className={`rounded-[6px] border px-2.5 py-1 text-xs transition-colors cursor-pointer ${
                 selectedCategory === cat
-                  ? 'border-[#d46b2c] bg-[#f7ece4] font-medium text-[#b4531d]'
-                  : 'border-[#e1dfd8] bg-white text-[#5a5d64] hover:bg-[#efede8]'
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-medium text-[var(--accent-text)]'
+                  : 'border-[var(--border-default)] bg-white text-[var(--text-secondary)] hover:bg-[var(--surface-sunken)]'
               }`}
             >
               {cat}
@@ -84,7 +84,7 @@ export function TemplatesPage() {
           {filtered.map((tpl) => (
             <div
               key={tpl.id}
-              className="flex flex-col justify-between rounded-[6px] border border-[#e1dfd8] bg-white p-3.5 transition-colors hover:border-[#cfccc3]"
+              className="flex flex-col justify-between rounded-[6px] border border-[var(--border-default)] bg-white p-3.5 transition-colors hover:border-[var(--border-strong)]"
             >
               <div className="space-y-3">
                 <div
@@ -105,20 +105,20 @@ export function TemplatesPage() {
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <Badge variant="accent">{tpl.category}</Badge>
-                    <span className="text-[10px] text-[#8a8d94] studio-tabular">
+                    <span className="text-[12px] text-[var(--text-muted)] studio-tabular">
                       {tpl.widthMm}×{tpl.heightMm}mm · {tpl.modules.length} 模块
                     </span>
                   </div>
-                  <h2 className="text-sm font-semibold text-[#1f2124]">
+                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
                     {tpl.name}
                   </h2>
-                  <p className="line-clamp-2 text-[11px] text-[#6e7178]">
+                  <p className="line-clamp-2 text-[12px] text-[var(--text-muted)]">
                     {tpl.description}
                   </p>
                 </div>
               </div>
 
-              <div className="mt-3 flex items-center gap-1.5 border-t border-[#e1dfd8] pt-3">
+              <div className="mt-3 flex items-center gap-1.5 border-t border-[var(--border-default)] pt-3">
                 <Button
                   size="sm"
                   className="flex-1"
@@ -152,7 +152,7 @@ export function TemplatesPage() {
                     onClick={() => void removeCustomTemplate(tpl.id)}
                     title="删除自定义模板"
                   >
-                    <Trash2 className="h-3.5 w-3.5 text-[#c6463c]" />
+                    <Trash2 className="h-3.5 w-3.5 text-[var(--danger)]" />
                   </Button>
                 )}
               </div>
@@ -190,20 +190,20 @@ export function TemplatesPage() {
                   className="h-72"
                 />
                 <div className="space-y-2 text-xs">
-                  <div className="flex items-center gap-1.5 font-medium text-[#1f2124]">
-                    <Layers className="h-3.5 w-3.5 text-[#d46b2c]" />
+                  <div className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+                    <Layers className="h-3.5 w-3.5 text-[var(--accent)]" />
                     包含的可编辑模块（{previewTemplate.modules.length} 个）
                   </div>
                   <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
                     {previewTemplate.modules.map((m, i) => (
                       <div
                         key={m.id}
-                        className="flex items-center justify-between rounded-[4px] border border-[#e1dfd8] bg-[#faf8f4] px-2 py-1"
+                        className="flex items-center justify-between rounded-[4px] border border-[var(--border-default)] bg-[var(--surface-panel)] px-2 py-1"
                       >
-                        <span className="font-medium text-[#1f2124]">
+                        <span className="font-medium text-[var(--text-primary)]">
                           {i + 1}. {m.name}
                         </span>
-                        <span className="text-[10px] text-[#8a8d94] studio-tabular">
+                        <span className="text-[12px] text-[var(--text-muted)] studio-tabular">
                           {m.widthMm}×{m.heightMm}mm
                         </span>
                       </div>

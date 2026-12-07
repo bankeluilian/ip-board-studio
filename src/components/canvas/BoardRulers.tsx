@@ -34,7 +34,7 @@ export function BoardRulers({
       return (
         <span
           key={mm}
-          className={`absolute block bg-[#a8ac9d] ${
+          className={`absolute block bg-[var(--border-strong)] ${
             axis === 'x'
               ? major
                 ? 'bottom-0 h-[5px] w-px'
@@ -47,7 +47,7 @@ export function BoardRulers({
         >
           {major && (
             <small
-              className={`absolute text-[9px] leading-none text-[#686c5d] studio-tabular whitespace-nowrap ${
+              className={`absolute text-[10px] leading-none text-[var(--text-muted)] studio-tabular whitespace-nowrap ${
                 axis === 'x'
                   ? 'bottom-[3px] left-[3px]'
                   : 'right-[7px] top-[2px]'
@@ -65,12 +65,12 @@ export function BoardRulers({
     <>
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute left-0 right-0 top-0 z-10 h-[18px] overflow-hidden border-b border-[#dbddd0] bg-[#f1f0e9]/95"
+        className="pointer-events-none absolute left-0 right-0 top-0 z-10 h-[18px] overflow-hidden border-b border-[var(--border-default)] bg-[var(--surface-canvas)]"
       >
         {renderMarks('x', width)}
         {cursorMm && (
           <span
-            className="absolute bottom-0 top-0 w-px bg-[#c85f34]"
+            className="absolute bottom-0 top-0 w-px bg-[var(--accent)]"
             style={{ left: panX + cursorMm.x * pxPerMm }}
           />
         )}
@@ -78,12 +78,12 @@ export function BoardRulers({
 
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-0 left-0 top-0 z-10 w-[24px] overflow-hidden border-r border-[#dbddd0] bg-[#f1f0e9]/95"
+        className="pointer-events-none absolute bottom-0 left-0 top-0 z-10 w-[24px] overflow-hidden border-r border-[var(--border-default)] bg-[var(--surface-canvas)]"
       >
         {renderMarks('y', height)}
         {cursorMm && (
           <span
-            className="absolute left-0 right-0 h-px bg-[#c85f34]"
+            className="absolute left-0 right-0 h-px bg-[var(--accent)]"
             style={{ top: panY + cursorMm.y * pxPerMm }}
           />
         )}
@@ -91,7 +91,7 @@ export function BoardRulers({
 
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute left-0 top-0 z-20 grid h-[18px] w-[24px] place-items-center border-b border-r border-[#dbddd0] bg-[#e9e9e0] text-[9px] font-medium text-[#686c5d]"
+        className="pointer-events-none absolute left-0 top-0 z-20 grid h-[18px] w-[24px] place-items-center border-b border-r border-[var(--border-default)] bg-[var(--surface-sunken)] text-[10px] font-medium text-[var(--text-muted)]"
       >
         mm
       </div>

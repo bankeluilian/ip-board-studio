@@ -53,7 +53,7 @@ export function CommitInput({
         }
       }}
       className={cn(
-        'flex h-7 w-full rounded-[5px] border border-[#e1dfd5] bg-[#fffefa] px-2 text-xs text-[#252923] placeholder:text-[#8a8d94] focus:border-[#c85f34] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+        'flex h-7 w-full rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] px-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50',
         className,
       )}
     />
@@ -102,11 +102,11 @@ export function CommitNumberField({
   return (
     <label
       className={cn(
-        'flex h-8 items-center gap-1 rounded-[5px] border border-[#e1dfd5] bg-[#fffefa] px-2 text-xs focus-within:border-[#c85f34]',
+        'flex h-8 items-center gap-1 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] px-2 text-xs focus-within:border-[var(--accent)]',
         disabled && 'opacity-50',
       )}
     >
-      <span className="shrink-0 text-[11px] text-[#676c60]">{label}</span>
+      <span className="shrink-0 text-[12px] text-[var(--text-muted)]">{label}</span>
       <input
         type="number"
         disabled={disabled}
@@ -123,10 +123,10 @@ export function CommitNumberField({
             e.currentTarget.blur();
           }
         }}
-        className="min-w-0 flex-1 bg-transparent text-right text-xs text-[#252923] studio-tabular focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className="min-w-0 flex-1 bg-transparent text-right text-xs text-[var(--text-primary)] studio-tabular focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
       {suffix && (
-        <small className="shrink-0 text-[10px] text-[#77796e]">{suffix}</small>
+        <small className="shrink-0 text-[12px] text-[var(--text-muted)]">{suffix}</small>
       )}
     </label>
   );
