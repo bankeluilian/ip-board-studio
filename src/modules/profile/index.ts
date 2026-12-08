@@ -14,10 +14,10 @@ export const PROFILE_MODULES: ModuleDefinition[] = [
     importance: 'primary',
     internalLayout: 'profile-list',
     slots: [
-      txt('姓名 / NAME', '原创 IP 角色 · ORIGINAL IP', { fontSizePt: 11, fontWeight: '700' }),
-      txt('身份 / ROLE', '核心世界观身份 / 文化与品牌代言形象', { fontSizePt: 9 }),
-      txt('性格关键词', '温润守礼 · 好奇求真 · 幽默通达', { fontSizePt: 9 }),
-      txt('角色故事', '凝聚独特地域或品牌文化特征，用当代设计语言陪伴用户的日常情绪与文创生活体验。', {
+      txt('姓名 / NAME', '角色名称 · CHARACTER NAME', { fontSizePt: 11, fontWeight: '700' }),
+      txt('身份 / ROLE', '核心世界观身份 / 品牌与项目定位', { fontSizePt: 9 }),
+      txt('性格关键词', '关键词 01 · 关键词 02 · 关键词 03', { fontSizePt: 9 }),
+      txt('角色故事', '请双击编辑角色简介与核心设定摘要，建议 30–60 字。', {
         fontSizePt: 8.5,
         color: '#5A5D64',
       }),
@@ -77,7 +77,7 @@ export const PROFILE_MODULES: ModuleDefinition[] = [
     defaultHeightMm: 38,
     importance: 'detail',
     internalLayout: 'single',
-    slots: [txt('诞生日期', '秋分时节 · 9月23日（象征丰收与思辨）', { fontSizePt: 9.5 })],
+    slots: [txt('诞生日期', 'YYYY-MM-DD（填写角色生日或纪念日期）', { fontSizePt: 9.5 })],
     promptHint: '简洁时间徽标与生辰卡片。',
   },
   {
@@ -91,7 +91,7 @@ export const PROFILE_MODULES: ModuleDefinition[] = [
     defaultHeightMm: 50,
     importance: 'secondary',
     internalLayout: 'single',
-    slots: [txt('性格特点', '外冷内热 / 认真执着 / 面对美食会露出反差萌的呆萌表情', { fontSizePt: 9.5 })],
+    slots: [txt('性格特点', '性格标签 01 / 性格标签 02 / 核心行为反差特征', { fontSizePt: 9.5 })],
     promptHint: '性格标签块与简洁说明。',
   },
   {
@@ -105,7 +105,7 @@ export const PROFILE_MODULES: ModuleDefinition[] = [
     defaultHeightMm: 50,
     importance: 'detail',
     internalLayout: 'single',
-    slots: [txt('兴趣爱好', '收集古墨印章、晒太阳午睡、品尝茶点、记录旅途见闻', { fontSizePt: 9.5 })],
+    slots: [txt('兴趣爱好', '日常偏好 01、日常偏好 02、标志性行为习惯', { fontSizePt: 9.5 })],
     promptHint: '生活化兴趣标签组合。',
   },
   {
@@ -122,7 +122,7 @@ export const PROFILE_MODULES: ModuleDefinition[] = [
     slots: [
       txt(
         '背景故事',
-        '在人文与当代交汇的城市与山林之间，灵韵凝聚成这位充满好奇心的少年旅人，以器物与创意串联起过去与未来的日常陪伴。',
+        '请双击编辑角色起源、世界观设定与叙事背景说明，建议保持简洁清晰的段落层次。',
         { fontSizePt: 9, lineHeight: 1.55 },
       ),
     ],

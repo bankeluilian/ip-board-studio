@@ -65,8 +65,8 @@ export const BRANDING_MODULES: ModuleDefinition[] = [
     importance: 'secondary',
     internalLayout: 'split-top-image',
     slots: [
-      img('联名产品样机', '上传联名茶饮/数码/日用品样机', 'CO-BRANDING'),
-      txt('跨界应用', '茶饮联名杯套、礼盒封套与限定盲盒包装场景应用', { fontSizePt: 8.5 }),
+      img('联名产品样机', '上传联名饮品/数码/日用品样机', 'CO-BRANDING'),
+      txt('跨界应用', '饮品杯套、礼盒封套与限定包装等联名场景应用说明', { fontSizePt: 8.5 }),
     ],
     promptHint: '真实商业产品联名包装应用摄影，自然光线与高质感细节。',
   },

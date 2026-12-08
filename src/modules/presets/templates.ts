@@ -1,4 +1,5 @@
 import { getModuleDefinition, instantiateModule } from '@/modules';
+import type { Board } from '@/schemas/board';
 import type { ImageFit, MaskShape, ModuleInstance } from '@/schemas/module';
 import type { Template, TemplateCategory, Theme } from '@/schemas/project';
 import { createId } from '@/utils/id';
@@ -17,7 +18,7 @@ export const TEMPLATE_CATEGORIES: TemplateCategory[] = [
 export const BUILTIN_THEMES: Theme[] = [
   {
     id: 'theme_studio_warm',
-    name: '工作室暖灰橙（默认）',
+    name: '模板样式 1（默认）',
     backgroundColor: '#FAF8F4',
     surfaceColor: '#FFFFFF',
     borderColor: '#DFDDD5',
@@ -34,7 +35,7 @@ export const BUILTIN_THEMES: Theme[] = [
   },
   {
     id: 'theme_guochao',
-    name: '新国潮朱墨金',
+    name: '模板样式 2',
     backgroundColor: '#F5EFE4',
     surfaceColor: '#FCF9F2',
     borderColor: '#D4B996',
@@ -51,7 +52,7 @@ export const BUILTIN_THEMES: Theme[] = [
   },
   {
     id: 'theme_tech',
-    name: '冷静科技银灰',
+    name: '模板样式 3',
     backgroundColor: '#F1F4F7',
     surfaceColor: '#FFFFFF',
     borderColor: '#CFD6DF',
@@ -68,7 +69,7 @@ export const BUILTIN_THEMES: Theme[] = [
   },
   {
     id: 'theme_sketch',
-    name: '手绘插画牛皮纸',
+    name: '模板样式 4',
     backgroundColor: '#F7F3EA',
     surfaceColor: '#FFFDF8',
     borderColor: '#D8CEBE',
@@ -85,7 +86,7 @@ export const BUILTIN_THEMES: Theme[] = [
   },
   {
     id: 'theme_minimal',
-    name: '极简建筑白灰',
+    name: '模板样式 5',
     backgroundColor: '#FAFAFA',
     surfaceColor: '#FFFFFF',
     borderColor: '#E4E4E4',
@@ -102,7 +103,7 @@ export const BUILTIN_THEMES: Theme[] = [
   },
   {
     id: 'theme_blindbox_matte',
-    name: '盲盒潮玩 3D 磨砂',
+    name: '模板样式 6',
     backgroundColor: '#F4F2EE',
     surfaceColor: '#FFFFFF',
     borderColor: '#DED9D0',
@@ -119,7 +120,7 @@ export const BUILTIN_THEMES: Theme[] = [
   },
   {
     id: 'theme_anime_cel',
-    name: '日系二次元赛璐璐',
+    name: '模板样式 7',
     backgroundColor: '#F8F7FA',
     surfaceColor: '#FFFFFF',
     borderColor: '#DFDCE6',
@@ -136,7 +137,7 @@ export const BUILTIN_THEMES: Theme[] = [
   },
   {
     id: 'theme_y2k_acid',
-    name: 'Y2K 酸性机能风',
+    name: '模板样式 8',
     backgroundColor: '#EFF2EC',
     surfaceColor: '#FAFBF8',
     borderColor: '#C9D1C4',
@@ -153,7 +154,7 @@ export const BUILTIN_THEMES: Theme[] = [
   },
   {
     id: 'theme_guochao_tea',
-    name: '国潮茶韵 · 青绿宣纸规范',
+    name: '模板样式 9',
     backgroundColor: '#F5F6EC',
     surfaceColor: '#FCFDF8',
     borderColor: '#C5D5BA',
@@ -170,9 +171,48 @@ export const BUILTIN_THEMES: Theme[] = [
   },
 ];
 
-function makeImgSlot(
+export const DEFAULT_THEME: Theme = BUILTIN_THEMES[0];
+
+/**
+ * Apply a theme token set consistently to a board background, border decoration,
+ * module cards, and module text slots.
+ */
+export function applyThemeToBoard(board: Board, theme: Theme): Board {
+  return {
+    ...board,
+    backgroundColor: theme.backgroundColor,
+    decorativeStyle: theme.decorativeStyle,
+    modules: board.modules.map((m) => ({
+      ...m,
+      style: {
+        ...m.style,
+        backgroundColor: theme.surfaceColor,
+        borderColor: theme.borderColor,
+        borderRadiusMm: theme.borderRadiusMm,
+        borderWidthMm: theme.borderWidthMm,
+        titleColor: theme.primaryColor,
+        titleFontFamily: theme.titleFont,
+        accentColor: theme.accentColor,
+        headerStyle: theme.titleStyle,
+      },
+      slots: m.slots.map((s) =>
+        s.type === 'text'
+          ? {
+              ...s,
+              fontFamily: theme.bodyFont,
+              color:
+                s.color === '#5A5D64' || s.color === '#6E7178'
+                  ? theme.mutedTextColor
+                  : theme.textColor,
+            }
+          : s,
+      ),
+    })),
+  };
+}
+
+function makePlaceholderImgSlot(
   label: string,
-  assetId: string,
   fit: ImageFit = 'contain',
   maskShape: MaskShape = 'none',
 ) {
@@ -180,7 +220,6 @@ function makeImgSlot(
     id: createId('slot'),
     type: 'image' as const,
     label,
-    assetId,
     fit,
     maskShape,
     scale: 1,
@@ -222,33 +261,36 @@ function makeTextSlot(
   };
 }
 
-function buildGuochaoTeaPanoramaModules(theme: Theme): ModuleInstance[] {
+function buildTemplate1PanoramaModules(theme: Theme): ModuleInstance[] {
+  const titleBarBase = place('custom_title', 10, 10, 128, 70, theme, 0, 'IP 主题主标题横幅');
+  const footerBarBase = place('custom_title', 10, 396, 277, 14, theme, 12, '底部主题标语');
+
   return [
     // Band 1 Left: Hero Poster Title Lockup
     {
-      ...place('custom_title', 10, 10, 128, 70, theme, 0, 'IP 主题主标题横幅'),
+      ...titleBarBase,
       showHeader: false,
       showSlotLabels: false,
       internalPaddingMm: 4,
       internalGapMm: 2,
       internalLayout: 'stack',
-      style: {
-        ...place('custom_title', 10, 10, 128, 70, theme, 0).style,
-        backgroundColor: '#EEF4E4',
-        borderColor: '#C5D5BA',
-      },
       slots: [
-        makeTextSlot('IP 主标题', '茶灵小芽', theme, {
+        makeTextSlot('IP 主标题', 'IP 形象主标题', theme, {
           fontSizePt: 22,
           fontWeight: '700',
-          color: '#2F422D',
+          color: theme.primaryColor,
           lineHeight: 1.15,
         }),
         makeTextSlot(
           '副标题与定位',
-          'CHA LING XIAOYA · 原创茶文化 IP 形象设计\n茶文化传承 × 乡村文旅 × 品牌 IP 延展',
+          'IP DESIGN SPECIFICATION · 副标题与项目定位说明\n核心定位 × 应用方向 × 视觉系统',
           theme,
-          { fontSizePt: 8.5, fontWeight: '500', color: '#4E634B', lineHeight: 1.45 },
+          {
+            fontSizePt: 8.5,
+            fontWeight: '500',
+            color: theme.mutedTextColor,
+            lineHeight: 1.45,
+          },
         ),
       ],
     },
@@ -259,7 +301,7 @@ function buildGuochaoTeaPanoramaModules(theme: Theme): ModuleInstance[] {
       showSlotLabels: false,
       internalPaddingMm: 2,
       internalLayout: 'single',
-      slots: [makeImgSlot('茶灵小芽主视觉', 'asset_tea_hero', 'cover')],
+      slots: [makePlaceholderImgSlot('角色主视觉', 'cover')],
     },
     // Band 2 Left: 01 设计说明
     {
@@ -271,7 +313,7 @@ function buildGuochaoTeaPanoramaModules(theme: Theme): ModuleInstance[] {
       slots: [
         makeTextSlot(
           '设计说明正文',
-          '「茶灵小芽」以“茶文化与乡村自然”为核心创作，以茶芽为灵感，融合茶叶、茶花、采茶篓与传统服饰元素，塑造活泼灵动、热爱自然的茶文化小使者，助力乡村文旅与品牌 IP 推广。',
+          '请双击编辑设计说明：简要概括 IP 核心灵感来源、造型轮廓特征、色彩规划思路与适用传播场景说明。',
           theme,
           { fontSizePt: 7.4, lineHeight: 1.42 },
         ),
@@ -285,10 +327,10 @@ function buildGuochaoTeaPanoramaModules(theme: Theme): ModuleInstance[] {
       internalGapMm: 2.5,
       internalLayout: 'split-left-image',
       slots: [
-        makeImgSlot('角色半身头像', 'asset_tea_portrait', 'cover', 'circle'),
+        makePlaceholderImgSlot('角色半身头像', 'cover', 'circle'),
         makeTextSlot(
           '基本信息列表',
-          '姓名：茶灵小芽\n定位：茶文化 IP 形象\n性格：活泼、好奇、亲和\n爱好：采茶、泡茶、旅行\n口头禅：走！一起去寻一片好茶！',
+          '姓名：待填写角色名\n定位：IP 形象设定\n性格：核心性格关键词\n爱好：日常偏好与互动特征\n口号：角色代表性标语',
           theme,
           { fontSizePt: 7.4, lineHeight: 1.5 },
         ),
@@ -302,12 +344,12 @@ function buildGuochaoTeaPanoramaModules(theme: Theme): ModuleInstance[] {
       internalGapMm: 1.5,
       internalLayout: 'grid-3x2',
       slots: [
-        makeImgSlot('茶芽', 'asset_tea_insp_1', 'cover', 'circle'),
-        makeImgSlot('茶花', 'asset_tea_insp_2', 'cover', 'circle'),
-        makeImgSlot('茶篓', 'asset_tea_insp_3', 'cover', 'circle'),
-        makeImgSlot('传统服饰', 'asset_tea_insp_4', 'cover', 'circle'),
-        makeImgSlot('茶山梯田', 'asset_tea_insp_5', 'cover', 'circle'),
-        makeImgSlot('云纹', 'asset_tea_insp_6', 'cover', 'circle'),
+        makePlaceholderImgSlot('元素 01', 'cover', 'circle'),
+        makePlaceholderImgSlot('元素 02', 'cover', 'circle'),
+        makePlaceholderImgSlot('元素 03', 'cover', 'circle'),
+        makePlaceholderImgSlot('元素 04', 'cover', 'circle'),
+        makePlaceholderImgSlot('元素 05', 'cover', 'circle'),
+        makePlaceholderImgSlot('元素 06', 'cover', 'circle'),
       ],
     },
     // Band 3 Left: 04 三视图
@@ -318,9 +360,9 @@ function buildGuochaoTeaPanoramaModules(theme: Theme): ModuleInstance[] {
       internalGapMm: 2,
       internalLayout: 'row-3',
       slots: [
-        makeImgSlot('正面 · 约3.5头身', 'asset_tea_turn_f', 'contain'),
-        makeImgSlot('侧面', 'asset_tea_turn_s', 'contain'),
-        makeImgSlot('背面', 'asset_tea_turn_b', 'contain'),
+        makePlaceholderImgSlot('正面视图', 'contain'),
+        makePlaceholderImgSlot('侧面视图', 'contain'),
+        makePlaceholderImgSlot('背面视图', 'contain'),
       ],
     },
     // Band 3 Right: 05 表情设计 (8 expressions in 4x2)
@@ -331,14 +373,14 @@ function buildGuochaoTeaPanoramaModules(theme: Theme): ModuleInstance[] {
       internalGapMm: 1.5,
       internalLayout: 'grid-4x2',
       slots: [
-        makeImgSlot('开心', 'asset_tea_exp_1', 'contain'),
-        makeImgSlot('惊喜', 'asset_tea_exp_2', 'contain'),
-        makeImgSlot('好奇', 'asset_tea_exp_3', 'contain'),
-        makeImgSlot('思考', 'asset_tea_exp_4', 'contain'),
-        makeImgSlot('生气', 'asset_tea_exp_5', 'contain'),
-        makeImgSlot('委屈', 'asset_tea_exp_6', 'contain'),
-        makeImgSlot('满足', 'asset_tea_exp_7', 'contain'),
-        makeImgSlot('困倦', 'asset_tea_exp_8', 'contain'),
+        makePlaceholderImgSlot('表情 01', 'contain'),
+        makePlaceholderImgSlot('表情 02', 'contain'),
+        makePlaceholderImgSlot('表情 03', 'contain'),
+        makePlaceholderImgSlot('表情 04', 'contain'),
+        makePlaceholderImgSlot('表情 05', 'contain'),
+        makePlaceholderImgSlot('表情 06', 'contain'),
+        makePlaceholderImgSlot('表情 07', 'contain'),
+        makePlaceholderImgSlot('表情 08', 'contain'),
       ],
     },
     // Band 4 Left: 06 动作延展 (5 actions in row-5)
@@ -349,14 +391,14 @@ function buildGuochaoTeaPanoramaModules(theme: Theme): ModuleInstance[] {
       internalGapMm: 1.5,
       internalLayout: 'row-5',
       slots: [
-        makeImgSlot('采茶', 'asset_tea_act_1', 'contain'),
-        makeImgSlot('制茶', 'asset_tea_act_2', 'contain'),
-        makeImgSlot('品茶', 'asset_tea_act_3', 'contain'),
-        makeImgSlot('旅行', 'asset_tea_act_4', 'contain'),
-        makeImgSlot('分享', 'asset_tea_act_5', 'contain'),
+        makePlaceholderImgSlot('动作 01', 'contain'),
+        makePlaceholderImgSlot('动作 02', 'contain'),
+        makePlaceholderImgSlot('动作 03', 'contain'),
+        makePlaceholderImgSlot('动作 04', 'contain'),
+        makePlaceholderImgSlot('动作 05', 'contain'),
       ],
     },
-    // Band 4 Right Top: 07 配色方案 (5 tea swatches)
+    // Band 4 Right Top: 07 配色方案 (5 neutral default swatches)
     {
       ...place('visual_primary_colors', 168, 226, 119, 40, theme, 8, '07 · 配色方案 Color'),
       showSlotLabels: true,
@@ -364,11 +406,11 @@ function buildGuochaoTeaPanoramaModules(theme: Theme): ModuleInstance[] {
       internalGapMm: 1.5,
       internalLayout: 'swatch-row',
       slots: [
-        { id: createId('slot'), type: 'swatch', label: '茶青绿', hex: '#6BA96B', name: '茶青绿', ratioPct: 25 },
-        { id: createId('slot'), type: 'swatch', label: '嫩芽绿', hex: '#B9D98A', name: '嫩芽绿', ratioPct: 20 },
-        { id: createId('slot'), type: 'swatch', label: '米白', hex: '#F8F4E9', name: '米白', ratioPct: 25 },
-        { id: createId('slot'), type: 'swatch', label: '云雾蓝', hex: '#D8E8E7', name: '云雾蓝', ratioPct: 15 },
-        { id: createId('slot'), type: 'swatch', label: '杏金', hex: '#E8C97A', name: '杏金', ratioPct: 15 },
+        { id: createId('slot'), type: 'swatch', label: '主色 01', hex: theme.primaryColor, name: '主色 01', ratioPct: 40 },
+        { id: createId('slot'), type: 'swatch', label: '主色 02', hex: theme.accentColor, name: '主色 02', ratioPct: 25 },
+        { id: createId('slot'), type: 'swatch', label: '辅色 03', hex: theme.mutedTextColor, name: '辅色 03', ratioPct: 15 },
+        { id: createId('slot'), type: 'swatch', label: '辅色 04', hex: theme.borderColor, name: '辅色 04', ratioPct: 10 },
+        { id: createId('slot'), type: 'swatch', label: '底色 05', hex: theme.backgroundColor, name: '底色 05', ratioPct: 10 },
       ],
     },
     // Band 4 Right Bottom: 纹样元素 (5 patterns in row-5)
@@ -379,11 +421,11 @@ function buildGuochaoTeaPanoramaModules(theme: Theme): ModuleInstance[] {
       internalGapMm: 1.2,
       internalLayout: 'row-5',
       slots: [
-        makeImgSlot('茶叶纹', 'asset_tea_pat_1', 'contain'),
-        makeImgSlot('茶花纹', 'asset_tea_pat_2', 'contain'),
-        makeImgSlot('云纹', 'asset_tea_pat_3', 'contain'),
-        makeImgSlot('梯田纹', 'asset_tea_pat_4', 'contain'),
-        makeImgSlot('结饰纹', 'asset_tea_pat_5', 'contain'),
+        makePlaceholderImgSlot('纹样 01', 'contain'),
+        makePlaceholderImgSlot('纹样 02', 'contain'),
+        makePlaceholderImgSlot('纹样 03', 'contain'),
+        makePlaceholderImgSlot('纹样 04', 'contain'),
+        makePlaceholderImgSlot('纹样 05', 'contain'),
       ],
     },
     // Band 5 Left: 08 场景插画 (1 panoramic hero + 3 strip scenes)
@@ -394,10 +436,10 @@ function buildGuochaoTeaPanoramaModules(theme: Theme): ModuleInstance[] {
       internalGapMm: 1.6,
       internalLayout: 'hero-strip',
       slots: [
-        makeImgSlot('茶山主场景', 'asset_tea_sc_main', 'cover'),
-        makeImgSlot('茶肆集市', 'asset_tea_sc_1', 'cover'),
-        makeImgSlot('水乡小桥', 'asset_tea_sc_2', 'cover'),
-        makeImgSlot('夕照茶田', 'asset_tea_sc_3', 'cover'),
+        makePlaceholderImgSlot('主场景插画', 'cover'),
+        makePlaceholderImgSlot('场景分镜 01', 'cover'),
+        makePlaceholderImgSlot('场景分镜 02', 'cover'),
+        makePlaceholderImgSlot('场景分镜 03', 'cover'),
       ],
     },
     // Band 5 Right: 09 衍生应用 (6 merch items with custom masks)
@@ -408,32 +450,27 @@ function buildGuochaoTeaPanoramaModules(theme: Theme): ModuleInstance[] {
       internalGapMm: 1.8,
       internalLayout: 'grid-3x2',
       slots: [
-        makeImgSlot('亚克力立牌', 'asset_tea_m_1', 'contain', 'rounded'),
-        makeImgSlot('茶芽钥匙扣', 'asset_tea_m_2', 'contain', 'keychain-tag'),
-        makeImgSlot('圆形徽章', 'asset_tea_m_3', 'contain', 'circle'),
-        makeImgSlot('国风抱枕', 'asset_tea_m_4', 'contain', 'rounded'),
-        makeImgSlot('帆布袋', 'asset_tea_m_5', 'contain', 'rounded'),
-        makeImgSlot('茶叶礼盒', 'asset_tea_m_6', 'contain', 'rounded'),
+        makePlaceholderImgSlot('亚克力立牌', 'contain', 'rounded'),
+        makePlaceholderImgSlot('钥匙扣挂件', 'contain', 'keychain-tag'),
+        makePlaceholderImgSlot('圆形徽章', 'contain', 'circle'),
+        makePlaceholderImgSlot('毛绒抱枕', 'contain', 'rounded'),
+        makePlaceholderImgSlot('帆布袋', 'contain', 'rounded'),
+        makePlaceholderImgSlot('包装礼盒', 'contain', 'rounded'),
       ],
     },
-    // Band 6: Poetic Footer Tagline
+    // Band 6: Neutral Footer Tagline
     {
-      ...place('custom_title', 10, 396, 277, 14, theme, 12, '底部主题标语'),
+      ...footerBarBase,
       showHeader: false,
       showSlotLabels: false,
       internalPaddingMm: 2,
       internalLayout: 'single',
-      style: {
-        ...place('custom_title', 10, 396, 277, 14, theme, 12).style,
-        backgroundColor: '#EEF4E4',
-        borderColor: '#C5D5BA',
-      },
       slots: [
-        makeTextSlot('页脚标语', '以 一 叶 茶 芽 · 传 千 年 茶 香', theme, {
+        makeTextSlot('页脚标语', '底部标语与项目署名 · DESIGN BOARD FOOTER', theme, {
           fontSizePt: 9.5,
           fontWeight: '600',
           align: 'center',
-          color: '#2F422D',
+          color: theme.primaryColor,
         }),
       ],
     },
@@ -461,40 +498,38 @@ function place(
   });
 }
 
-const GUOCHAO_TEA_THEME = BUILTIN_THEMES[BUILTIN_THEMES.length - 1];
-
 export const BUILTIN_TEMPLATES: Template[] = [
   {
     id: 'tpl_guochao_tea_panorama',
-    name: '国潮风 · 东方茶韵全案设定版（01-09）',
+    name: '模板1',
     category: '国潮风',
     description:
-      '复刻经典国潮全案展板结构：顶部主视觉横幅、01 设计说明、02 基本信息、03 圆形灵感来源、04 三视图、05 八格表情、06 五连动作、07 配色与纹样、08 场景插画及 09 文创衍生。',
-    tags: ['A3 竖版', '01-09 全案', '国潮茶韵'],
+      'A3 竖版全案展板排版：顶部主标题与主视觉、01 设计说明、02 基本信息、03 元素矩阵、04 三视图、05 八格表情、06 五连动作、07 配色与纹样、08 场景插画及 09 衍生应用。',
+    tags: ['A3 竖版', '01-09 全案', '模板1'],
     isBuiltIn: true,
-    theme: GUOCHAO_TEA_THEME,
+    theme: DEFAULT_THEME,
     boardSizePreset: 'A3_PORTRAIT',
     widthMm: 297,
     heightMm: 420,
     showBoardHeader: false,
-    headerTitle: '茶灵小芽 · CHA LING XIAOYA',
-    headerSubtitle: '原创茶文化 IP 形象设计全案展板',
+    headerTitle: '模板1',
+    headerSubtitle: 'IP DESIGN BOARD · TEMPLATE 01',
     createdAt: 1765000000000,
-    modules: buildGuochaoTeaPanoramaModules(GUOCHAO_TEA_THEME),
+    modules: buildTemplate1PanoramaModules(DEFAULT_THEME),
   },
   {
     id: 'tpl_editorial_a3',
-    name: '杂志编辑式 · 叙事主展板',
+    name: '模板2',
     category: '杂志编辑式',
     description: '左侧高比重角色主视觉 + 右侧档案、三视图与色卡有序堆叠，适合参赛与作品集首张展板。',
-    tags: ['A3 竖版', '主视觉+档案', '强阅读秩序'],
+    tags: ['A3 竖版', '主视觉+档案', '模板2'],
     isBuiltIn: true,
     theme: BUILTIN_THEMES[0],
     boardSizePreset: 'A3_PORTRAIT',
     widthMm: 297,
     heightMm: 420,
-    headerTitle: 'CHARACTER EDITORIAL ARCHIVE',
-    headerSubtitle: 'MODULAR IP DESIGN SPECIFICATION · 01',
+    headerTitle: 'TEMPLATE 02',
+    headerSubtitle: 'MODULAR IP DESIGN SPECIFICATION · 02',
     createdAt: 1765000000000,
     modules: [
       place('char_hero', 12, 32, 134, 214, BUILTIN_THEMES[0], 0),
@@ -508,16 +543,16 @@ export const BUILTIN_TEMPLATES: Template[] = [
   },
   {
     id: 'tpl_modular_grid',
-    name: '模块网格式 · 系统设定集',
+    name: '模板3',
     category: '模块网格式',
     description: '严谨双栏/三栏等距网格划分，清晰呈现三视图、细节、表情与色彩规范。',
-    tags: ['A3 竖版', '等距网格', '规范手册'],
+    tags: ['A3 竖版', '等距网格', '模板3'],
     isBuiltIn: true,
     theme: BUILTIN_THEMES[0],
     boardSizePreset: 'A3_PORTRAIT',
     widthMm: 297,
     heightMm: 420,
-    headerTitle: 'SYSTEMATIC IP MODULE GRID',
+    headerTitle: 'TEMPLATE 03',
     headerSubtitle: 'TURNAROUND · EXPRESSIONS · COLOR SYSTEM',
     createdAt: 1765000000000,
     modules: [
@@ -533,16 +568,16 @@ export const BUILTIN_TEMPLATES: Template[] = [
   },
   {
     id: 'tpl_hero_center',
-    name: '主视觉中心式 · 焦点海报板',
+    name: '模板4',
     category: '主视觉中心式',
     description: '中央核心立绘统筹视觉焦点，左右翼分布档案与设计理念，底部横向排布衍生与三视图。',
-    tags: ['A3 竖版', '中心焦点', '展陈首图'],
+    tags: ['A3 竖版', '中心焦点', '模板4'],
     isBuiltIn: true,
     theme: BUILTIN_THEMES[0],
     boardSizePreset: 'A3_PORTRAIT',
     widthMm: 297,
     heightMm: 420,
-    headerTitle: 'HERO CENTERPIECE PRESENTATION',
+    headerTitle: 'TEMPLATE 04',
     headerSubtitle: 'CORE SILHOUETTE & KEY VISUAL',
     createdAt: 1765000000000,
     modules: [
@@ -559,16 +594,16 @@ export const BUILTIN_TEMPLATES: Template[] = [
   },
   {
     id: 'tpl_asymmetric_free',
-    name: '不对称自由式 · 横版策展卷',
+    name: '模板5',
     category: '不对称自由式',
     description: 'A3 横版错落节奏排布，打破均等格栅，兼顾动态姿势与文创品牌延展。',
-    tags: ['A3 横版', '错落构图', '动态感'],
+    tags: ['A3 横版', '错落构图', '模板5'],
     isBuiltIn: true,
     theme: BUILTIN_THEMES[0],
     boardSizePreset: 'A3_LANDSCAPE',
     widthMm: 420,
     heightMm: 297,
-    headerTitle: 'ASYMMETRIC CURATION BOARD',
+    headerTitle: 'TEMPLATE 05',
     headerSubtitle: 'LANDSCAPE EXHIBITION LAYOUT · 420 × 297 MM',
     createdAt: 1765000000000,
     modules: [
@@ -582,95 +617,95 @@ export const BUILTIN_TEMPLATES: Template[] = [
   },
   {
     id: 'tpl_guochao',
-    name: '国潮风 · 东方文化转译板',
+    name: '模板6',
     category: '国潮风',
-    description: '朱砂印章色与宣纸底纹骨架，突出文化背景、文化元素提取到角色应用的完整转译链路。',
-    tags: ['国潮文旅', '非遗IP', '元素提炼'],
+    description: '框线装饰与双栏骨架，突出文化背景、元素提取到角色应用的完整转译链路。',
+    tags: ['国潮文旅', '元素提炼', '模板6'],
     isBuiltIn: true,
-    theme: BUILTIN_THEMES[1],
+    theme: DEFAULT_THEME,
     boardSizePreset: 'A3_PORTRAIT',
     widthMm: 297,
     heightMm: 420,
-    headerTitle: '东方文脉 · 国潮 IP 设定',
+    headerTitle: 'TEMPLATE 06',
     headerSubtitle: 'CULTURAL HERITAGE & ELEMENT TRANSLATION',
     createdAt: 1765000000000,
     modules: [
-      place('narr_elements', 12, 32, 273, 86, BUILTIN_THEMES[1], 0),
-      place('char_hero', 12, 124, 142, 186, BUILTIN_THEMES[1], 1),
-      place('narr_culture_bg', 160, 124, 125, 92, BUILTIN_THEMES[1], 2),
-      place('visual_patterns', 160, 222, 125, 88, BUILTIN_THEMES[1], 3),
-      place('visual_primary_colors', 12, 316, 136, 92, BUILTIN_THEMES[1], 4),
-      place('merch_packaging', 154, 316, 131, 92, BUILTIN_THEMES[1], 5),
+      place('narr_elements', 12, 32, 273, 86, DEFAULT_THEME, 0),
+      place('char_hero', 12, 124, 142, 186, DEFAULT_THEME, 1),
+      place('narr_culture_bg', 160, 124, 125, 92, DEFAULT_THEME, 2),
+      place('visual_patterns', 160, 222, 125, 88, DEFAULT_THEME, 3),
+      place('visual_primary_colors', 12, 316, 136, 92, DEFAULT_THEME, 4),
+      place('merch_packaging', 154, 316, 131, 92, DEFAULT_THEME, 5),
     ],
   },
   {
     id: 'tpl_sketch',
-    name: '手绘风 · 灵感手账设定板',
+    name: '模板7',
     category: '手绘风',
-    description: '模拟创作手账的松弛呼吸感，涵盖从草图到定稿、日常小故事与趣味表情变化。',
-    tags: ['绘本手账', '设计过程', '亲和力'],
+    description: '手账设定排版结构，涵盖从草图到定稿、日常小故事与趣味表情变化。',
+    tags: ['绘本手账', '设计过程', '模板7'],
     isBuiltIn: true,
-    theme: BUILTIN_THEMES[3],
+    theme: DEFAULT_THEME,
     boardSizePreset: 'A3_PORTRAIT',
     widthMm: 297,
     heightMm: 420,
-    headerTitle: 'CHARACTER SKETCHBOOK',
+    headerTitle: 'TEMPLATE 07',
     headerSubtitle: 'PROCESS · EXPRESSIONS · STORYTELLING',
     createdAt: 1765000000000,
     modules: [
-      place('narr_process', 12, 32, 273, 82, BUILTIN_THEMES[3], 0),
-      place('char_dynamic', 12, 120, 128, 140, BUILTIN_THEMES[3], 1),
-      place('profile_hobbies', 146, 120, 139, 64, BUILTIN_THEMES[3], 2),
-      place('profile_story', 146, 190, 139, 70, BUILTIN_THEMES[3], 3),
-      place('expr_stickers', 12, 266, 166, 142, BUILTIN_THEMES[3], 4),
-      place('merch_plush', 184, 266, 101, 142, BUILTIN_THEMES[3], 5),
+      place('narr_process', 12, 32, 273, 82, DEFAULT_THEME, 0),
+      place('char_dynamic', 12, 120, 128, 140, DEFAULT_THEME, 1),
+      place('profile_hobbies', 146, 120, 139, 64, DEFAULT_THEME, 2),
+      place('profile_story', 146, 190, 139, 70, DEFAULT_THEME, 3),
+      place('expr_stickers', 12, 266, 166, 142, DEFAULT_THEME, 4),
+      place('merch_plush', 184, 266, 101, 142, DEFAULT_THEME, 5),
     ],
   },
   {
     id: 'tpl_tech',
-    name: '科技风 · 工业规格矩阵板',
+    name: '模板8',
     category: '科技风',
-    description: '精密方格标尺底网与冷灰蓝辅助线，适合机甲、潮玩手办、数字虚拟人或智能硬件 IP。',
-    tags: ['科技潮玩', '三视图标尺', '精密感'],
+    description: '精密方格标尺底网与辅助线，适合潮玩手办、机甲、数字角色或智能硬件设定。',
+    tags: ['科技潮玩', '三视图标尺', '模板8'],
     isBuiltIn: true,
-    theme: BUILTIN_THEMES[2],
+    theme: DEFAULT_THEME,
     boardSizePreset: 'A3_PORTRAIT',
     widthMm: 297,
     heightMm: 420,
-    headerTitle: 'UNIT-01 TECHNICAL SPEC SHEET',
+    headerTitle: 'TEMPLATE 08',
     headerSubtitle: 'ORTHOGRAPHIC PROPORTIONS & MATERIAL FINISH',
     createdAt: 1765000000000,
     modules: [
-      place('char_turnaround', 12, 32, 185, 114, BUILTIN_THEMES[2], 0),
-      place('char_proportion', 203, 32, 82, 114, BUILTIN_THEMES[2], 1),
-      place('char_hero', 12, 152, 136, 164, BUILTIN_THEMES[2], 2),
-      place('char_details', 154, 152, 131, 82, BUILTIN_THEMES[2], 3),
-      place('visual_graphics', 154, 240, 131, 76, BUILTIN_THEMES[2], 4),
-      place('visual_typography', 12, 322, 136, 86, BUILTIN_THEMES[2], 5),
-      place('brand_product', 154, 322, 131, 86, BUILTIN_THEMES[2], 6),
+      place('char_turnaround', 12, 32, 185, 114, DEFAULT_THEME, 0),
+      place('char_proportion', 203, 32, 82, 114, DEFAULT_THEME, 1),
+      place('char_hero', 12, 152, 136, 164, DEFAULT_THEME, 2),
+      place('char_details', 154, 152, 131, 82, DEFAULT_THEME, 3),
+      place('visual_graphics', 154, 240, 131, 76, DEFAULT_THEME, 4),
+      place('visual_typography', 12, 322, 136, 86, DEFAULT_THEME, 5),
+      place('brand_product', 154, 322, 131, 86, DEFAULT_THEME, 6),
     ],
   },
   {
     id: 'tpl_minimal',
-    name: '极简风 · A4 轻量化提案卡',
+    name: '模板9',
     category: '极简风',
     description: '高留白比例、极细发丝边线，适合提案汇报单页与快速概念展示。',
-    tags: ['A4 竖版', '高留白', '品牌提案'],
+    tags: ['A4 竖版', '高留白', '模板9'],
     isBuiltIn: true,
-    theme: BUILTIN_THEMES[4],
+    theme: DEFAULT_THEME,
     boardSizePreset: 'A4_PORTRAIT',
     widthMm: 210,
     heightMm: 297,
-    headerTitle: 'MINIMAL IP OVERVIEW',
+    headerTitle: 'TEMPLATE 09',
     headerSubtitle: 'PROPOSAL SHEET · 210 × 297 MM',
     createdAt: 1765000000000,
     modules: [
-      place('char_hero', 14, 30, 108, 158, BUILTIN_THEMES[4], 0),
-      place('profile_name', 128, 30, 68, 36, BUILTIN_THEMES[4], 1),
-      place('profile_identity', 128, 72, 68, 48, BUILTIN_THEMES[4], 2),
-      place('narr_concept', 128, 126, 68, 62, BUILTIN_THEMES[4], 3),
-      place('visual_primary_colors', 14, 194, 182, 46, BUILTIN_THEMES[4], 4),
-      place('narr_design_note', 14, 245, 182, 40, BUILTIN_THEMES[4], 5),
+      place('char_hero', 14, 30, 108, 158, DEFAULT_THEME, 0),
+      place('profile_name', 128, 30, 68, 36, DEFAULT_THEME, 1),
+      place('profile_identity', 128, 72, 68, 48, DEFAULT_THEME, 2),
+      place('narr_concept', 128, 126, 68, 62, DEFAULT_THEME, 3),
+      place('visual_primary_colors', 14, 194, 182, 46, DEFAULT_THEME, 4),
+      place('narr_design_note', 14, 245, 182, 40, DEFAULT_THEME, 5),
     ],
   },
 ];

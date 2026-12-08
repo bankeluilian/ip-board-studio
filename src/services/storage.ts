@@ -1,6 +1,12 @@
 import Dexie, { type Table } from 'dexie';
-import { buildSampleAssetsForProject } from '@/modules/presets/illustrations';
 import { createSampleSeriesProject } from '@/modules/presets/samples';
+import {
+  applyThemeToBoard,
+  BUILTIN_TEMPLATES,
+  BUILTIN_THEMES,
+  cloneModulesWithNewIds,
+  DEFAULT_THEME,
+} from '@/modules/presets/templates';
 import {
   AssetSchema,
   ProjectExportBundleSchema,
@@ -345,20 +351,92 @@ function hasInlineSlotImages(project: Project): boolean {
   );
 }
 
-function projectHasAnyBoundAsset(project: Project): boolean {
+function projectHasBuiltInAssetRefs(project: Project): boolean {
+  return (
+    Boolean(
+      project.masterAssetId &&
+        (project.masterAssetId.startsWith('asset_sample_') ||
+          project.masterAssetId.includes('asset_tea_')),
+    ) ||
+    project.boards.some((b) =>
+      b.modules.some((m) =>
+        m.slots.some(
+          (s) =>
+            s.type === 'image' &&
+            Boolean(
+              s.assetId &&
+                (s.assetId.startsWith('asset_sample_') ||
+                  s.assetId.includes('asset_tea_')),
+            ),
+        ),
+      ),
+    )
+  );
+}
+
+function projectHasLegacyTeaContent(
+  project: Project,
+  assets: Asset[],
+): boolean {
+  if (
+    assets.some((a) => a.id.includes('__asset_tea_')) ||
+    project.masterAssetId?.includes('asset_tea_')
+  ) {
+    return true;
+  }
   return project.boards.some((b) =>
     b.modules.some((m) =>
-      m.slots.some((s) => s.type === 'image' && Boolean(s.assetId)),
+      m.slots.some(
+        (s) =>
+          (s.type === 'image' && Boolean(s.assetId?.includes('asset_tea_'))) ||
+          (s.type === 'text' &&
+            (s.text.includes('茶灵小芽') ||
+              s.text.includes('CHA LING XIAOYA') ||
+              s.text.includes('以 一 叶 茶 芽'))),
+      ),
     ),
   );
 }
 
 const CANONICAL_SAMPLE_PROJECT_ID = 'proj_sample_series';
+const NUMBERED_TEMPLATE_PROJECT_RE = /^模板[1-9]\s*·\s*新项目$/;
+
+const BUILTIN_THEME_NAME_BY_ID = new Map(
+  BUILTIN_THEMES.map((theme) => [theme.id, theme.name] as const),
+);
+
+const TEMPLATE1_BUILTIN = BUILTIN_TEMPLATES.find(
+  (t) => t.id === 'tpl_guochao_tea_panorama',
+);
+
+const LEGACY_THEME_NAME_MAP: Record<string, string> = {
+  '工作室暖灰橙（默认）': '模板样式 1（默认）',
+  '新国潮朱墨金': '模板样式 2',
+  '冷静科技银灰': '模板样式 3',
+  '手绘插画牛皮纸': '模板样式 4',
+  '极简建筑白灰': '模板样式 5',
+  '盲盒潮玩 3D 磨砂': '模板样式 6',
+  '日系二次元赛璐璐': '模板样式 7',
+  'Y2K 酸性机能风': '模板样式 8',
+  '国潮茶韵 · 青绿宣纸规范': '模板样式 9',
+};
+
+const LEGACY_TEMPLATE_PROJECT_MAP: Record<string, string> = {
+  '国潮风 · 新项目': '模板1',
+  '杂志编辑式 · 新项目': '模板2',
+  '模块网格式 · 新项目': '模板3',
+  '主视觉中心式 · 新项目': '模板4',
+  '不对称自由式 · 新项目': '模板5',
+  '手绘风 · 新项目': '模板7',
+  '科技风 · 新项目': '模板8',
+  '极简风 · 新项目': '模板9',
+};
 
 function isLegacySampleProject(project: Project): boolean {
   return (
     project.id === CANONICAL_SAMPLE_PROJECT_ID ||
     project.id === 'proj_sample_huiweng' ||
+    project.name.includes('模板示例') ||
     project.name.includes('云小墨') ||
     project.name.includes('小晦翁') ||
     project.name.includes('朱子') ||
@@ -368,22 +446,31 @@ function isLegacySampleProject(project: Project): boolean {
 }
 
 /**
- * Restore or freshly seed the canonical built-in 5-board "云小墨" v2 sample project
- * along with its 22 SVG assets in IndexedDB.
+ * Restore or freshly seed the canonical built-in 5-board template sample project
+ * with neutral default styles and clean placeholder modules (preserving any custom user assets).
  */
 export async function restoreBuiltInSampleProject(): Promise<{
   project: Project;
   assets: Asset[];
 }> {
   const sample = ProjectSchema.parse(createSampleSeriesProject());
-  const sampleAssets = buildSampleAssetsForProject(sample.id);
+  const existingAssets = await listProjectAssets(sample.id);
+  const builtInAssetIds = existingAssets
+    .filter(
+      (a) => a.id.startsWith('asset_sample_') || a.id.includes('__asset_tea_'),
+    )
+    .map((a) => a.id);
+  const customAssets = existingAssets.filter(
+    (a) => !a.id.startsWith('asset_sample_') && !a.id.includes('__asset_tea_'),
+  );
   await db.transaction('rw', db.projects, db.assets, async () => {
-    await db.assets.where('projectId').equals(sample.id).delete();
-    await db.assets.bulkPut(sampleAssets);
+    if (builtInAssetIds.length > 0) {
+      await db.assets.bulkDelete(builtInAssetIds);
+    }
     await db.projects.put(sample);
   });
-  registerAssetsInCache(sampleAssets);
-  return { project: sample, assets: sampleAssets };
+  registerAssetsInCache(customAssets);
+  return { project: sample, assets: customAssets };
 }
 
 export async function ensureSeededDatabase(): Promise<Project[]> {
@@ -408,7 +495,6 @@ export async function ensureSeededDatabase(): Promise<Project[]> {
             (!proj.name.endsWith('（副本）') &&
               (proj.name.includes('小晦翁') || proj.name.includes('朱子'))))
         ) {
-          // Upgrade legacy / former sample IDs in place to canonical v2 sample + 22 assets
           if (!upgradedSampleExists) {
             await restoreBuiltInSampleProject();
             upgradedSampleExists = true;
@@ -420,45 +506,154 @@ export async function ensureSeededDatabase(): Promise<Project[]> {
         }
 
         if (isSample && proj.id === CANONICAL_SAMPLE_PROJECT_ID) {
-          if (assets.length === 0) {
-            if (!projectHasAnyBoundAsset(proj) || !proj.masterAssetId) {
-              await restoreBuiltInSampleProject();
-            } else {
-              const seededAssets = buildSampleAssetsForProject(proj.id);
-              await db.assets.bulkPut(seededAssets);
-              registerAssetsInCache(seededAssets);
-            }
+          const needsSampleRefresh =
+            proj.name.includes('云小墨') ||
+            proj.name.includes('小晦翁') ||
+            proj.name.includes('朱子') ||
+            proj.theme.name !== DEFAULT_THEME.name ||
+            proj.theme.backgroundColor !== DEFAULT_THEME.backgroundColor ||
+            projectHasBuiltInAssetRefs(proj) ||
+            assets.some((a) => a.id.startsWith('asset_sample_'));
+
+          if (needsSampleRefresh) {
+            await restoreBuiltInSampleProject();
             mutated = true;
             continue;
           }
-          // Refresh built-in SVG sample assets if stored before explicit width/height attributes were added
-          const needsSvgDimensionRefresh = assets.some(
-            (a) =>
-              a.id.startsWith('asset_sample_') &&
-              a.mimeType === 'image/svg+xml' &&
-              !decodeURIComponent(a.dataUrl).includes('width='),
-          );
-          if (needsSvgDimensionRefresh) {
-            const freshById = new Map(
-              buildSampleAssetsForProject(proj.id).map((a) => [a.id, a]),
-            );
-            const updatedSamples = assets.flatMap((a) => {
-              const fresh = freshById.get(a.id);
-              return fresh ? [{ ...a, dataUrl: fresh.dataUrl }] : [];
-            });
-            if (updatedSamples.length > 0) {
-              await db.assets.bulkPut(updatedSamples);
-              registerAssetsInCache(updatedSamples);
-            }
+        }
+
+        let currentProj = proj;
+        let projDirty = false;
+
+        const legacyTplLabel = LEGACY_TEMPLATE_PROJECT_MAP[currentProj.name];
+        if (legacyTplLabel) {
+          currentProj = {
+            ...currentProj,
+            name: `${legacyTplLabel} · 新项目`,
+            ipProfile:
+              currentProj.ipProfile.characterName === '茶灵小芽' ||
+              currentProj.ipProfile.characterName === '国潮风 · 新项目' ||
+              currentProj.ipProfile.characterName === '手绘风 · 新项目'
+                ? {
+                    ...currentProj.ipProfile,
+                    characterName: '未命名角色',
+                    englishName: 'IP CHARACTER',
+                    identity: 'IP 形象设定',
+                  }
+                : currentProj.ipProfile,
+            boards: currentProj.boards.map((b, idx) =>
+              idx === 0 &&
+              (b.title === '01 · 茶灵小芽全案' || b.title.startsWith('01 · '))
+                ? { ...b, title: `01 · ${legacyTplLabel}`, role: legacyTplLabel }
+                : b,
+            ),
+          };
+          projDirty = true;
+        }
+
+        const isNumberedTemplateDemo = NUMBERED_TEMPLATE_PROJECT_RE.test(
+          currentProj.name,
+        );
+        const hasTeaContent = projectHasLegacyTeaContent(currentProj, assets);
+
+        if (
+          TEMPLATE1_BUILTIN &&
+          hasTeaContent &&
+          (isNumberedTemplateDemo || currentProj.name.startsWith('模板1'))
+        ) {
+          const unifiedTheme = { ...DEFAULT_THEME, id: currentProj.theme.id };
+          const freshModules = cloneModulesWithNewIds(TEMPLATE1_BUILTIN.modules);
+          const teaAssetIds = assets
+            .filter((a) => a.id.includes('__asset_tea_'))
+            .map((a) => a.id);
+          if (teaAssetIds.length > 0) {
+            await db.assets.bulkDelete(teaAssetIds);
+          }
+          currentProj = {
+            ...currentProj,
+            masterAssetId: currentProj.masterAssetId?.includes('asset_tea_')
+              ? undefined
+              : currentProj.masterAssetId,
+            theme: unifiedTheme,
+            ipProfile: {
+              ...currentProj.ipProfile,
+              characterName:
+                currentProj.ipProfile.characterName === '茶灵小芽'
+                  ? '未命名角色'
+                  : currentProj.ipProfile.characterName,
+              primaryColors: [
+                unifiedTheme.accentColor,
+                unifiedTheme.primaryColor,
+                unifiedTheme.backgroundColor,
+              ],
+            },
+            boards: currentProj.boards.map((b, idx) =>
+              idx === 0
+                ? applyThemeToBoard(
+                    {
+                      ...b,
+                      title: '01 · 模板1',
+                      role: '模板1',
+                      headerTitle: TEMPLATE1_BUILTIN.headerTitle,
+                      headerSubtitle: TEMPLATE1_BUILTIN.headerSubtitle,
+                      modules: freshModules,
+                    },
+                    unifiedTheme,
+                  )
+                : applyThemeToBoard(b, unifiedTheme),
+            ),
+          };
+          projDirty = true;
+        } else if (
+          isNumberedTemplateDemo &&
+          (currentProj.theme.name !== DEFAULT_THEME.name ||
+            currentProj.theme.backgroundColor !== DEFAULT_THEME.backgroundColor ||
+            currentProj.theme.accentColor !== DEFAULT_THEME.accentColor ||
+            currentProj.boards.some(
+              (b) => b.backgroundColor !== DEFAULT_THEME.backgroundColor,
+            ))
+        ) {
+          const unifiedTheme = { ...DEFAULT_THEME, id: currentProj.theme.id };
+          currentProj = {
+            ...currentProj,
+            theme: unifiedTheme,
+            ipProfile: {
+              ...currentProj.ipProfile,
+              primaryColors: [
+                unifiedTheme.accentColor,
+                unifiedTheme.primaryColor,
+                unifiedTheme.backgroundColor,
+              ],
+            },
+            boards: currentProj.boards.map((b) =>
+              applyThemeToBoard(b, unifiedTheme),
+            ),
+          };
+          projDirty = true;
+        } else {
+          const canonicalThemeName =
+            BUILTIN_THEME_NAME_BY_ID.get(currentProj.theme.id) ??
+            LEGACY_THEME_NAME_MAP[currentProj.theme.name];
+          if (canonicalThemeName && currentProj.theme.name !== canonicalThemeName) {
+            currentProj = {
+              ...currentProj,
+              theme: { ...currentProj.theme, name: canonicalThemeName },
+            };
+            projDirty = true;
           }
         }
 
-        if (hasInlineSlotImages(proj)) {
+        if (hasInlineSlotImages(currentProj)) {
           const { project: cleaned } = await normalizeAndExtractAssets(
-            proj,
+            currentProj,
             assets,
           );
-          await db.projects.put(ProjectSchema.parse(cleaned));
+          currentProj = cleaned;
+          projDirty = true;
+        }
+
+        if (projDirty) {
+          await db.projects.put(ProjectSchema.parse(currentProj));
           mutated = true;
         }
       }

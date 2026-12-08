@@ -59,6 +59,10 @@ export function ExportPage() {
   } | null>(null);
   const [fontLoading, setFontLoading] = useState(false);
   const [fontScope, setFontScope] = useState<FontCheckScope>('project');
+  const [exportMode, setExportMode] = useState<'layout-only' | 'full'>(
+    'layout-only',
+  );
+  const layoutOnly = exportMode === 'layout-only';
 
   const selectedBoard = useMemo(() => {
     if (!currentProject) return null;
@@ -74,7 +78,7 @@ export function ExportPage() {
 
   const previewKey =
     currentProject && selectedBoard
-      ? `${currentProject.id}:${selectedBoard.id}:${currentProject.updatedAt}:${includeBleed}`
+      ? `${currentProject.id}:${selectedBoard.id}:${currentProject.updatedAt}:${includeBleed}:${exportMode}`
       : '';
 
   useEffect(() => {
@@ -86,7 +90,7 @@ export function ExportPage() {
       96,
       'image/png',
       assets,
-      { includeBleed },
+      { includeBleed, layoutOnly, project: currentProject },
     ).then((url) => {
       if (!cancelled) {
         setPreviewData({ key: previewKey, url });
@@ -95,7 +99,7 @@ export function ExportPage() {
     return () => {
       cancelled = true;
     };
-  }, [currentProject, selectedBoard, assets, includeBleed, previewKey]);
+  }, [currentProject, selectedBoard, assets, includeBleed, layoutOnly, previewKey]);
 
   const previewUrl =
     previewData && previewData.key === previewKey ? previewData.url : null;
@@ -176,6 +180,31 @@ export function ExportPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <div
+              role="group"
+              aria-label="导出内容模式"
+              className="inline-flex rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-0.5"
+            >
+              {(
+                [
+                  ['layout-only', '纯版式参考（无 IP 名与形象）'],
+                  ['full', '完整画布成品'],
+                ] as const
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setExportMode(mode)}
+                  className={`rounded-[4px] px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                    exportMode === mode
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             {selectedBoard.bleedMm > 0 && (
               <label className="flex items-center gap-2 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] px-2.5 py-1 text-xs text-[var(--text-secondary)]">
                 <span>含 {selectedBoard.bleedMm}mm 印刷出血与裁切线</span>
@@ -225,7 +254,7 @@ export function ExportPage() {
           <div className="space-y-3 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-4 lg:sticky lg:top-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[var(--text-primary)]">
-                实际输出画面预览
+                {layoutOnly ? '纯版式参考线框预览' : '实际输出画面预览'}
               </span>
               <Badge variant="outline" className="studio-tabular">
                 {pxW} × {pxH} px
@@ -246,7 +275,9 @@ export function ExportPage() {
               ) : null}
             </div>
             <p className="text-[12px] text-[var(--text-muted)]">
-              已自动隐藏网格线与安全边距，画布外多余区域严格裁除。
+              {layoutOnly
+                ? '已剥离具体 IP 名称、角色图像与正文文案，仅保留纯版式分区、遮罩轮廓与外接占位提示，适合配合生图提示词喂给生图模型。'
+                : '已自动隐藏网格线与安全边距，画布外多余区域严格裁除。'}
             </p>
           </div>
 
@@ -308,6 +339,7 @@ export function ExportPage() {
                               assets,
                               pngDpi,
                               includeBleed,
+                              layoutOnly,
                             );
                           } finally {
                             setExportingTask(null);
@@ -351,6 +383,7 @@ export function ExportPage() {
                               assets,
                               200,
                               includeBleed,
+                              layoutOnly,
                             );
                           } finally {
                             setExportingTask(null);
@@ -372,6 +405,7 @@ export function ExportPage() {
                               assets,
                               200,
                               includeBleed,
+                              layoutOnly,
                             );
                           } finally {
                             setExportingTask(null);
@@ -394,7 +428,7 @@ export function ExportPage() {
                         <Badge variant="outline">Zod v2</Badge>
                       </div>
                       <p className="text-[12px] text-[var(--text-muted)]">
-                        「完整工程」打包嵌入素材可再次导入编辑；「布局蓝图」剥离图片仅存标准化样式与坐标参数。
+                        「完整工程」打包嵌入素材可再次导入编辑；「布局蓝图」剥离图片、IP 名称与具体文案，仅存纯版式坐标参数。
                       </p>
                     </div>
                     <div className="mt-3 flex gap-2">
@@ -431,7 +465,9 @@ export function ExportPage() {
                         <Badge variant="success">批量交付</Badge>
                       </div>
                       <p className="text-[12px] text-[var(--text-muted)]">
-                        打包全部 {currentProject.boards.length} 页 300 DPI PNG、对应 AI 提示词 TXT、布局蓝图与完整工程 JSON。
+                        {layoutOnly
+                          ? `单层平铺打包全部 ${currentProject.boards.length} 页纯版式线框 PNG、纯排版提示词 TXT 与布局蓝图（不含任何 IP 名与角色图，无二级子文件夹）。`
+                          : `单层平铺打包全部 ${currentProject.boards.length} 页 300 DPI 成品 PNG、纯排版提示词 TXT、布局蓝图与工程备份（无二级子文件夹）。`}
                       </p>
                     </div>
                     <Button
@@ -446,6 +482,7 @@ export function ExportPage() {
                             assets,
                             300,
                             includeBleed,
+                            layoutOnly,
                           );
                         } finally {
                           setExportingTask(null);

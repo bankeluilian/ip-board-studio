@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { alignModules, computeModuleSlotRects, distributeModules } from '@/engine/canvas';
 import { boxesOverlap } from '@/engine/collision';
+import { buildSeriesBatchZip } from '@/engine/export';
 import { createHistory, pushHistory, redoHistory, undoHistory } from '@/engine/history';
 import { computeAutoLayout } from '@/engine/layout';
-import { buildBoardPrompt } from '@/engine/promptBuilder';
+import { buildBoardPrompt, stripBoardContentForLayout } from '@/engine/promptBuilder';
 import { runQualityCheck } from '@/engine/qualityCheck';
 import {
   computeSmartSnap,
@@ -16,7 +17,11 @@ import {
   MODULE_CATALOG,
   MODULE_CATEGORIES,
 } from '@/modules';
-import { createEmptyProject, createSampleSeriesProject } from '@/modules/presets/samples';
+import {
+  createEmptyProject,
+  createProjectFromTemplate,
+  createSampleSeriesProject,
+} from '@/modules/presets/samples';
 import {
   BUILTIN_TEMPLATES,
   BUILTIN_THEMES,
@@ -61,12 +66,21 @@ describe('Units, 8-Folder Modules & Schema Integrity', () => {
       expect(BUILTIN_TEMPLATES.some((t) => t.category === tCat)).toBe(true);
     }
     expect(BUILTIN_THEMES.length).toBeGreaterThanOrEqual(8);
+    for (const tpl of BUILTIN_TEMPLATES) {
+      expect(tpl.theme.id).toBe('theme_studio_warm');
+      expect(tpl.theme.name).toBe('模板样式 1（默认）');
+    }
   });
 
-  it('validates generated sample 5-board series project with Zod and assetId refs', () => {
+  it('validates generated sample 5-board series project with Zod and neutral placeholders', () => {
     const sample = createSampleSeriesProject();
     expect(sample.boards).toHaveLength(5);
-    expect(sample.masterAssetId).toBe('asset_sample_hero');
+    expect(sample.masterAssetId).toBeUndefined();
+    expect(sample.theme.name).toBe('模板样式 1（默认）');
+    const serialized = JSON.stringify(sample);
+    expect(serialized).not.toContain('asset_sample_');
+    expect(serialized).not.toContain('asset_tea_');
+    expect(serialized).not.toContain('茶灵小芽');
     const parsed = ProjectSchema.safeParse(sample);
     expect(parsed.success).toBe(true);
   });
@@ -194,7 +208,7 @@ describe('Alignment, History, Multi-Format Prompt Builder & QA', () => {
     expect(h.present.count).toBe(3);
   });
 
-  it('compiles 4 prompt formats, Design Tokens, and lightweight Blueprint JSON', () => {
+  it('compiles decoupled IP-agnostic layout prompts across 4 formats, Design Tokens, and Blueprint JSON', () => {
     const project = createSampleSeriesProject();
     const board = project.boards[0];
     board.modules[0] = { ...board.modules[0], xMm: 15, yMm: 35, locked: true };
@@ -203,13 +217,45 @@ describe('Alignment, History, Multi-Format Prompt Builder & QA', () => {
     expect(compiled.fullPrompt).toContain('297 × 420 mm');
     expect(compiled.fullPrompt).toContain('15mm, 35mm');
     expect(compiled.fullPrompt).toContain('已锁定');
+    expect(compiled.fullPrompt).toContain('怎么排');
+    expect(compiled.fullPrompt).toContain('外部');
     expect(compiled.midjourneyPrompt).toContain('--ar');
-    expect(compiled.fluxPrompt).toContain('[Regional Composition]');
+    expect(compiled.midjourneyPrompt).toContain('LAYOUT TEMPLATE ONLY');
+    expect(compiled.fluxPrompt).toContain('[Regional Composition');
     expect(JSON.parse(compiled.structuredJsonPrompt).panels).toHaveLength(
       board.modules.length,
     );
     expect(compiled.designTokensCss).toContain('--brand-accent:');
     expect(compiled.layoutBlueprintJson).not.toContain('data:image/');
+
+    // Must not contain any IP character name, project name, filename, or sample copywriting
+    const serialized = [
+      compiled.fullPrompt,
+      compiled.midjourneyPrompt,
+      compiled.fluxPrompt,
+      compiled.structuredJsonPrompt,
+      compiled.layoutBlueprintJson,
+    ].join('\n');
+    expect(serialized).not.toContain('示例角色');
+    expect(serialized).not.toContain('TEMPLATE IP');
+    expect(serialized).not.toContain('模块化 IP 形象展板标准排版示例');
+
+    // Also verify template with rich slot texts/labels decouples cleanly without leaking IP names or story
+    const teaTpl = BUILTIN_TEMPLATES.find((t) => t.id === 'tpl_guochao_tea_panorama')!;
+    const teaProj = createProjectFromTemplate(teaTpl);
+    const teaCompiled = buildBoardPrompt(teaProj, teaProj.boards[0]);
+    const teaSerialized = [
+      teaCompiled.fullPrompt,
+      teaCompiled.midjourneyPrompt,
+      teaCompiled.fluxPrompt,
+      teaCompiled.structuredJsonPrompt,
+      teaCompiled.layoutBlueprintJson,
+    ].join('\n');
+    expect(teaSerialized).not.toContain('茶灵小芽');
+    expect(teaSerialized).not.toContain('CHA LING XIAOYA');
+    expect(teaSerialized).not.toContain('走！一起去寻一片好茶');
+    expect(teaSerialized).not.toContain('asset_tea_hero');
+    expect(teaSerialized).toContain('八宫格矩阵');
   });
 
   it('detects overlaps and safe-margin issues in Quality Check', () => {
@@ -239,7 +285,7 @@ describe('AI Services & Asset-Separated IndexedDB Storage', () => {
     const rewritten = applyTopicRewriteToModule(inst, plan);
     const firstText = rewritten.slots[0];
     expect(firstText.type === 'text' && firstText.text).toContain(plan.characterName);
-    expect(firstText.type === 'text' && firstText.text).not.toContain('云小墨');
+    expect(firstText.type === 'text' && firstText.text).not.toContain('示例角色');
   });
 
   it('runs AI layout service across all 4 schemes cleanly', async () => {
@@ -257,7 +303,7 @@ describe('AI Services & Asset-Separated IndexedDB Storage', () => {
     expect(seededB).toHaveLength(1);
 
     const sampleAssets = await listProjectAssets(seededA[0].id);
-    expect(sampleAssets.length).toBeGreaterThan(10);
+    expect(sampleAssets).toHaveLength(0);
 
     // Strip inline imageUrl on save
     const proj = createEmptyProject('Inline Image Test');
@@ -270,10 +316,13 @@ describe('AI Services & Asset-Separated IndexedDB Storage', () => {
     expect(savedSlot.type === 'image' && savedSlot.imageUrl).toBeUndefined();
     expect(savedSlot.type === 'image' && savedSlot.assetId).toBeTruthy();
 
-    const copy = await duplicateStoredProject(seededA[0]);
+    const savedAssets = await listProjectAssets(saved.id);
+    expect(savedAssets).toHaveLength(1);
+
+    const copy = await duplicateStoredProject(saved);
     const copyAssets = await listProjectAssets(copy.id);
-    expect(copyAssets.length).toBe(sampleAssets.length);
-    expect(copyAssets[0].id).not.toBe(sampleAssets[0].id);
+    expect(copyAssets).toHaveLength(savedAssets.length);
+    expect(copyAssets[0].id).not.toBe(savedAssets[0].id);
 
     await deleteStoredProject(copy.id);
     await deleteStoredProject(saved.id);
@@ -281,53 +330,57 @@ describe('AI Services & Asset-Separated IndexedDB Storage', () => {
     expect(listAfterDel.some((p) => p.id === copy.id)).toBe(false);
   });
 
-  it('automatically migrates legacy pre-v2 sample project in IndexedDB to v2 with 22 assets and no duplicate', async () => {
+  it('migrates legacy sample and green tea projects in IndexedDB to clean default style without character assets', async () => {
     await db.projects.clear();
     await db.assets.clear();
 
-    // Seed a pre-v2 random-ID sample project with unbound image slots and 0 assets
+    // Seed a legacy sample project still binding asset_sample_hero + green template demo project
     const legacy = createSampleSeriesProject();
     legacy.id = 'proj_legacy_pre_v2';
-    legacy.masterAssetId = undefined;
-    legacy.boards = legacy.boards.map((b) => ({
-      ...b,
-      projectId: 'proj_legacy_pre_v2',
-      modules: b.modules.map((m) => ({
-        ...m,
-        slots: m.slots.map((s) =>
-          s.type === 'image' ? { ...s, assetId: undefined } : s,
-        ),
-      })),
-    }));
-    await db.projects.put(legacy);
+    legacy.name = '朱子文化少年 IP「小晦翁」系列展板';
+    legacy.masterAssetId = 'asset_sample_hero';
+
+    const oldTeaProj = createProjectFromTemplate(
+      BUILTIN_TEMPLATES.find((t) => t.id === 'tpl_guochao_tea_panorama')!,
+      '国潮风 · 新项目',
+    );
+    oldTeaProj.masterAssetId = `${oldTeaProj.id}__asset_tea_hero`;
+    oldTeaProj.theme = BUILTIN_THEMES.find((t) => t.id === 'theme_guochao_tea')!;
+    oldTeaProj.boards[0].backgroundColor = '#F5F6EC';
+    oldTeaProj.boards[0].modules[0].style.backgroundColor = '#EEF4E4';
+    if (oldTeaProj.boards[0].modules[0].slots[0].type === 'text') {
+      oldTeaProj.boards[0].modules[0].slots[0].text = '茶灵小芽';
+    }
+    await db.projects.bulkPut([legacy, oldTeaProj]);
+    await db.assets.put({
+      id: `${oldTeaProj.id}__asset_tea_hero`,
+      projectId: oldTeaProj.id,
+      name: '茶灵小芽_主视觉.svg',
+      category: 'master',
+      isMasterLocked: true,
+      mimeType: 'image/svg+xml',
+      width: 100,
+      height: 100,
+      dataUrl: 'data:image/svg+xml;utf8,<svg></svg>',
+      createdAt: Date.now(),
+    });
 
     const migrated = await ensureSeededDatabase();
-    expect(migrated).toHaveLength(1);
-    expect(migrated[0].id).toBe('proj_sample_series');
-    expect(migrated[0].masterAssetId).toBe('asset_sample_hero');
+    expect(migrated).toHaveLength(2);
+    const sampleProj = migrated.find((p) => p.id === 'proj_sample_series')!;
+    expect(sampleProj).toBeDefined();
+    expect(sampleProj.masterAssetId).toBeUndefined();
+    expect(sampleProj.theme.name).toBe('模板样式 1（默认）');
+    expect(await listProjectAssets(sampleProj.id)).toHaveLength(0);
 
-    const assets = await listProjectAssets(migrated[0].id);
-    expect(assets.length).toBeGreaterThanOrEqual(22);
-    const heroSlot = migrated[0].boards[0].modules[0].slots.find(
-      (s) => s.type === 'image',
-    );
-    expect(heroSlot?.type === 'image' && heroSlot.assetId).toBe('asset_sample_hero');
-
-    // Also verify former 'proj_sample_huiweng' and older random-ID Zhuzi samples upgrade cleanly
-    await db.projects.clear();
-    await db.assets.clear();
-    const oldSample = createSampleSeriesProject();
-    oldSample.id = 'proj_sample_huiweng';
-    oldSample.name = '朱子文化少年 IP「小晦翁」系列展板';
-    const olderDuplicate = createSampleSeriesProject();
-    olderDuplicate.id = 'proj_older_seed_1';
-    olderDuplicate.name = '朱子文化少年 IP「小晦翁」系列展板';
-    await db.projects.bulkPut([oldSample, olderDuplicate]);
-    const upgraded = await ensureSeededDatabase();
-    expect(upgraded).toHaveLength(1);
-    expect(upgraded[0].id).toBe('proj_sample_series');
-    expect(upgraded[0].name).toContain('云小墨');
-    expect(upgraded[0].name).not.toContain('朱子');
+    const upgradedTpl1 = migrated.find((p) => p.id === oldTeaProj.id)!;
+    expect(upgradedTpl1.name).toBe('模板1 · 新项目');
+    expect(upgradedTpl1.theme.name).toBe('模板样式 1（默认）');
+    expect(upgradedTpl1.boards[0].backgroundColor).toBe('#FAF8F4');
+    expect(upgradedTpl1.masterAssetId).toBeUndefined();
+    expect(JSON.stringify(upgradedTpl1)).not.toContain('茶灵小芽');
+    expect(JSON.stringify(upgradedTpl1)).not.toContain('#EEF4E4');
+    expect(await listProjectAssets(upgradedTpl1.id)).toHaveLength(0);
   });
 
   it('places cover and sub-cropped images cleanly inside slot clip without Konva crop offsets', () => {
@@ -384,5 +437,71 @@ describe('AI Services & Asset-Separated IndexedDB Storage', () => {
     const sceneRects = computeModuleSlotRects(sceneMod);
     expect(sceneRects).toHaveLength(4);
     expect(sceneRects[0].widthMm).toBeGreaterThan(sceneRects[1].widthMm * 2);
+  });
+
+  it('keeps batch ZIP export flat at root with no nested subfolders and no IP names in default layout-only mode', async () => {
+    const project = createSampleSeriesProject();
+    const boards = project.boards.slice(0, 2);
+    const { zip, filename } = await buildSeriesBatchZip(
+      project,
+      boards,
+      [],
+      300,
+      false,
+      async () => 'data:image/png;base64,AA==',
+    );
+
+    expect(filename).toBe('展板排版批量导出_2页.zip');
+    expect(filename).not.toContain('示例角色');
+    const entries = Object.values(zip.files);
+    expect(entries.length).toBe(boards.length * 3);
+    for (const entry of entries) {
+      expect(entry.dir).toBe(false);
+      expect(entry.name).not.toContain('/');
+      expect(entry.name).not.toContain('示例角色');
+    }
+    expect(entries.every((e) => !e.name.endsWith('.ipboard.json'))).toBe(true);
+    expect(zip.files['01_模板1_版式参考_300dpi.png']).toBeDefined();
+    expect(zip.files['02_模板2_prompt.txt']).toBeDefined();
+
+    const promptEntry = entries.find((e) => e.name.endsWith('_prompt.txt'))!;
+    const promptBody = await promptEntry.async('string');
+    expect(promptBody).not.toContain('示例角色');
+    expect(promptBody).not.toContain('TEMPLATE IP');
+    expect(promptBody).toContain('在哪里');
+
+    // Full mode includes project_archive.ipboard.json at root
+    const fullZip = await buildSeriesBatchZip(
+      project,
+      boards,
+      [],
+      300,
+      false,
+      async () => 'data:image/png;base64,AA==',
+      false,
+    );
+    expect(fullZip.zip.files['project_archive.ipboard.json']).toBeDefined();
+  });
+
+  it('strips user character assets, IP names, and copywriting cleanly when decoupling board for wireframe render', () => {
+    const tpl1 = BUILTIN_TEMPLATES.find((t) => t.id === 'tpl_guochao_tea_panorama')!;
+    const proj = createProjectFromTemplate(tpl1, '星辰潮玩IP');
+    proj.ipProfile.characterName = '星辰小精灵';
+    const firstMod = proj.boards[0].modules[0];
+    if (firstMod.slots[0].type === 'text') {
+      firstMod.slots[0].text = '星辰小精灵 · 限定故事';
+    }
+    const imgMod = proj.boards[0].modules[1];
+    if (imgMod.slots[0].type === 'image') {
+      imgMod.slots[0].assetId = 'asset_custom_character_1';
+    }
+
+    const decoupled = stripBoardContentForLayout(proj.boards[0], proj);
+    const dumped = JSON.stringify(decoupled);
+    expect(dumped).not.toContain('星辰小精灵');
+    expect(dumped).not.toContain('asset_custom_character_1');
+    expect(dumped).not.toContain('茶灵小芽');
+    expect(dumped).not.toContain('#6BA96B');
+    expect(decoupled.modules).toHaveLength(proj.boards[0].modules.length);
   });
 });

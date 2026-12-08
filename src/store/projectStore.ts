@@ -20,12 +20,11 @@ import {
   createEmptyProject,
   createProjectFromTemplate,
 } from '@/modules/presets/samples';
-import { BUILTIN_TEMPLATES, cloneModulesWithNewIds } from '@/modules/presets/templates';
 import {
-  buildTeaTemplateAssetsForProject,
-  modulesUseTeaTemplateAssets,
-  scopeTeaAssetId,
-} from '@/modules/presets/teaIllustrations';
+  applyThemeToBoard,
+  BUILTIN_TEMPLATES,
+  cloneModulesWithNewIds,
+} from '@/modules/presets/templates';
 import type { Board } from '@/schemas/board';
 import type { ModuleInstance, ModuleSlot } from '@/schemas/module';
 import type {
@@ -48,7 +47,6 @@ import {
   restoreBuiltInSampleProject,
   saveCustomTemplate,
   saveStoredAsset,
-  saveStoredAssetsBulk,
   saveStoredProject,
   updateStoredAsset,
 } from '@/services/storage';
@@ -336,17 +334,11 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
 
     createFromTemplate: async (template, projectName) => {
       const project = createProjectFromTemplate(template, projectName);
-      const teaAssets = modulesUseTeaTemplateAssets(template.modules)
-        ? buildTeaTemplateAssetsForProject(project.id)
-        : [];
-      if (teaAssets.length > 0) {
-        await saveStoredAssetsBulk(teaAssets);
-      }
       await saveStoredProject(project);
       set((state) => ({
         projects: [project, ...state.projects],
         currentProject: project,
-        assets: teaAssets,
+        assets: [],
         history: createHistory(takeSnapshot(project)),
         saveStatus: 'saved',
         lastSavedAt: Date.now(),
@@ -910,30 +902,11 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     applyTemplateToActiveBoard: (template) => {
       const current = get().currentProject;
       if (!current) return;
-      const usesTea = modulesUseTeaTemplateAssets(template.modules);
-      if (usesTea) {
-        const existingIds = new Set(get().assets.map((a) => a.id));
-        const missing = buildTeaTemplateAssetsForProject(current.id).filter(
-          (a) => !existingIds.has(a.id),
-        );
-        if (missing.length > 0) {
-          registerAssetsInCache(missing);
-          void saveStoredAssetsBulk(missing);
-          set((state) => ({ assets: [...missing, ...state.assets] }));
-        }
-      }
 
       commitProjectMutation((project) => {
         const board = getActiveBoardFromProject(project);
         if (!board) return project;
-        const cloned = cloneModulesWithNewIds(template.modules).map((m) => ({
-          ...m,
-          slots: m.slots.map((s) =>
-            s.type === 'image' && s.assetId
-              ? { ...s, assetId: scopeTeaAssetId(project.id, s.assetId) }
-              : s,
-          ),
-        }));
+        const cloned = cloneModulesWithNewIds(template.modules);
         const nextBoard: Board = {
           ...board,
           sizePreset: template.boardSizePreset,
@@ -948,9 +921,6 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         };
         return {
           ...project,
-          masterAssetId:
-            project.masterAssetId ??
-            (usesTea ? scopeTeaAssetId(project.id, 'asset_tea_hero') : undefined),
           theme: { ...template.theme, id: project.theme.id },
           boards: project.boards.map((b) => (b.id === board.id ? nextBoard : b)),
         };
@@ -1188,40 +1158,6 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
   };
 });
-
-function applyThemeToBoard(board: Board, theme: Theme): Board {
-  return {
-    ...board,
-    backgroundColor: theme.backgroundColor,
-    decorativeStyle: theme.decorativeStyle,
-    modules: board.modules.map((m) => ({
-      ...m,
-      style: {
-        ...m.style,
-        backgroundColor: theme.surfaceColor,
-        borderColor: theme.borderColor,
-        borderRadiusMm: theme.borderRadiusMm,
-        borderWidthMm: theme.borderWidthMm,
-        titleColor: theme.primaryColor,
-        titleFontFamily: theme.titleFont,
-        accentColor: theme.accentColor,
-        headerStyle: theme.titleStyle,
-      },
-      slots: m.slots.map((s) =>
-        s.type === 'text'
-          ? {
-              ...s,
-              fontFamily: theme.bodyFont,
-              color:
-                s.color === '#5A5D64' || s.color === '#6E7178'
-                  ? theme.mutedTextColor
-                  : theme.textColor,
-            }
-          : s,
-      ),
-    })),
-  };
-}
 
 export function useAllTemplates(): Template[] {
   const customTemplates = useProjectStore((s) => s.customTemplates);

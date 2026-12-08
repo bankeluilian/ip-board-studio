@@ -99,7 +99,7 @@ export function PromptAndTokensPanel({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="zh-full">中文全量设计指令（12 项）</SelectItem>
+                    <SelectItem value="zh-full">中文版式生图指令（纯排版无 IP 名）</SelectItem>
                     <SelectItem value="midjourney">Midjourney / Niji 参数版</SelectItem>
                     <SelectItem value="flux-sd">Flux / SD 区域描述版</SelectItem>
                     <SelectItem value="structured-json">结构化 JSON Prompt</SelectItem>
@@ -215,7 +215,7 @@ export function PromptAndTokensPanel({
           {section === 'blueprint' && (
             <>
               <p className="text-[12px] text-[var(--text-muted)]">
-                已剥离图片数据，仅保留物理毫米坐标、相对百分比与槽位结构，用于跨项目复刻或接口消费。
+                已剥离图片、IP 名称与具体文案，仅保留物理毫米坐标、相对百分比与槽位排版结构，可直接配合外接形象与文案投喂生图模型。
               </p>
               <div className="flex gap-1.5">
                 <Button

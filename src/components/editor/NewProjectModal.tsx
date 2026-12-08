@@ -68,7 +68,7 @@ export function NewProjectModal({ open, onOpenChange }: NewProjectModalProps) {
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="例如：原创潮流吉祥物 IP 系列展板"
+              placeholder="例如：模板项目 1 · IP 展板"
               required
             />
           </div>
@@ -79,7 +79,7 @@ export function NewProjectModal({ open, onOpenChange }: NewProjectModalProps) {
             <Input
               value={themePrompt}
               onChange={(e) => setThemePrompt(e.target.value)}
-              placeholder="例如：原创国潮 IP 设计、城市文旅茶饮吉祥物..."
+              placeholder="例如：IP 形象展板排版、三视图与衍生矩阵..."
             />
           </div>
           <div className="space-y-1">

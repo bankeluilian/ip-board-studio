@@ -38,7 +38,7 @@ export function AIPlannerModal({ open, onOpenChange }: AIPlannerModalProps) {
   const selectModules = useEditorStore((s) => s.selectModules);
 
   const [topic, setTopic] = useState(
-    currentProject?.themePrompt || '原创国潮 IP 设计',
+    currentProject?.themePrompt || 'IP 形象展板排版设计',
   );
   const [plan, setPlan] = useState<ContentPlanResult | null>(null);
   const [selectedDefIds, setSelectedDefIds] = useState<Set<string>>(new Set());

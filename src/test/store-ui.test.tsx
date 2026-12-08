@@ -96,21 +96,24 @@ describe('UI Components Integration', () => {
     expect(screen.getByText(/可编辑模板推荐/)).toBeInTheDocument();
   });
 
-  it('filters TemplatesPage across categories and creates Tea Guochao project with scoped assets', async () => {
+  it('filters TemplatesPage across categories and creates clean default project with no sample SVG assets', async () => {
     render(<TemplatesPage />);
     expect(screen.getByText(/模板中心/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '国潮风' }));
-    expect(screen.getByText(/东方文化转译板/)).toBeInTheDocument();
-    expect(screen.getByText(/东方茶韵全案设定版/)).toBeInTheDocument();
+    expect(screen.getByText('模板1')).toBeInTheDocument();
+    expect(screen.getByText('模板6')).toBeInTheDocument();
 
-    const teaTpl = BUILTIN_TEMPLATES.find((t) => t.id === 'tpl_guochao_tea_panorama')!;
+    const tpl1 = BUILTIN_TEMPLATES.find((t) => t.id === 'tpl_guochao_tea_panorama')!;
     let created!: Awaited<ReturnType<ReturnType<typeof useProjectStore.getState>['createFromTemplate']>>;
     await act(async () => {
-      created = await useProjectStore.getState().createFromTemplate(teaTpl, '茶灵小芽测试');
+      created = await useProjectStore.getState().createFromTemplate(tpl1, '模板1测试');
     });
-    expect(created.masterAssetId).toBe(`${created.id}__asset_tea_hero`);
+    expect(created.masterAssetId).toBeUndefined();
+    expect(created.theme.name).toBe('模板样式 1（默认）');
+    expect(JSON.stringify(created)).not.toContain('茶灵小芽');
+    expect(JSON.stringify(created)).not.toContain('#6BA96B');
     const storedAssets = await listProjectAssets(created.id);
-    expect(storedAssets).toHaveLength(39);
+    expect(storedAssets).toHaveLength(0);
   });
 
   it('searches ModuleLibraryPanel, switches to 素材 tab, and inserts module', async () => {
@@ -293,6 +296,14 @@ describe('UI Components Integration', () => {
     }
 
     render(<ExportPage />);
+
+    expect(
+      screen.getByRole('button', { name: '纯版式参考（无 IP 名与形象）' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('纯版式参考线框预览')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '完整画布成品' }));
+    expect(screen.getByText('实际输出画面预览')).toBeInTheDocument();
 
     await waitFor(() => {
       expect(

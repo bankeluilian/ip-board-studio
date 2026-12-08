@@ -16,7 +16,7 @@ export const NARRATIVE_MODULES: ModuleDefinition[] = [
     slots: [
       txt(
         '设计说明正文',
-        '本 IP 形象以现代几何化语言转译核心视觉符号，通过饱满亲和的比例与克制低饱和配色，兼顾实体文创落地工艺与年轻受众的情感共鸣。',
+        '请双击编辑设计说明：填写核心创意来源、几何造型特征、色彩规划策略与延展定位。',
         { fontSizePt: 9, lineHeight: 1.55 },
       ),
     ],
@@ -34,8 +34,8 @@ export const NARRATIVE_MODULES: ModuleDefinition[] = [
     importance: 'secondary',
     internalLayout: 'split-left-image',
     slots: [
-      img('文化意象参考图', '历史典籍/建筑/非遗意象图', 'HERITAGE'),
-      txt('文化脉络综述', '提取传统人文建筑形制、器物美学与现代生活语境，构建兼具当代审美的文化叙事底座。', {
+      img('文化意象参考图', '原型/意象参考图', 'HERITAGE'),
+      txt('文化脉络综述', '请填写创作背景、原型参考来源与设计转译逻辑说明。', {
         fontSizePt: 8.8,
       }),
     ],
@@ -71,7 +71,7 @@ export const NARRATIVE_MODULES: ModuleDefinition[] = [
     importance: 'secondary',
     internalLayout: 'single',
     slots: [
-      txt('核心创作理念', '「守正出新 · 器以载道」—— 让经典精神成为触手可及的日常陪伴。', {
+      txt('核心创作理念', '「核心主题口号」—— 用一句话概括 IP 的核心价值主张与视觉理念。', {
         fontSizePt: 10,
         fontWeight: '500',
       }),

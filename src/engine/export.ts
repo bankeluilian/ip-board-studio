@@ -4,7 +4,13 @@ import {
   computeModuleSlotRects,
   MODULE_HEADER_HEIGHT_MM,
 } from '@/engine/canvas';
-import { buildBoardPrompt, buildLayoutBlueprint } from '@/engine/promptBuilder';
+import {
+  buildBoardPrompt,
+  buildLayoutBlueprint,
+  sanitizeLayoutText,
+  stripBoardContentForLayout,
+  type CompiledBoardPrompt,
+} from '@/engine/promptBuilder';
 import { ensureBoardFonts } from '@/engine/fontCheck';
 import type { Board } from '@/schemas/board';
 import type { ImageSlot, ModuleInstance, SwatchSlot } from '@/schemas/module';
@@ -87,6 +93,7 @@ function addImageSlotToGroup(
   mod: ModuleInstance,
   imageMap: Map<string, HTMLImageElement>,
   assets: Asset[],
+  layoutOnly = false,
 ) {
   const slotGroup = new Konva.Group({
     x: sx,
@@ -160,16 +167,40 @@ function addImageSlotToGroup(
     );
     slotGroup.add(imageClipGroup);
   } else {
+    if (sw > 24 && sh > 24) {
+      slotGroup.add(
+        new Konva.Line({
+          points: [8, 8, sw - 8, sh - 8],
+          stroke: '#E2E4E9',
+          strokeWidth: 0.7,
+          dash: [4, 4],
+        }),
+      );
+      slotGroup.add(
+        new Konva.Line({
+          points: [sw - 8, 8, 8, sh - 8],
+          stroke: '#E2E4E9',
+          strokeWidth: 0.7,
+          dash: [4, 4],
+        }),
+      );
+    }
+    const labelSize = layoutOnly
+      ? Math.min(9, Math.max(6.2, Math.min(sw, sh) * 0.13))
+      : 9.5;
     slotGroup.add(
       new Konva.Text({
-        x: 6,
-        y: sh / 2 - 8,
-        width: Math.max(12, sw - 12),
+        x: 4,
+        y: 4,
+        width: Math.max(12, sw - 8),
+        height: Math.max(12, sh - 8),
         text: slot.label,
-        fontSize: 9.5,
+        fontSize: labelSize,
         fontFamily: getFontStack(mod.style.titleFontFamily),
-        fill: '#6b6e75',
+        fill: '#5F646D',
         align: 'center',
+        verticalAlign: 'middle',
+        ellipsis: true,
       }),
     );
   }
@@ -228,7 +259,7 @@ function addImageSlotToGroup(
     );
   }
 
-  if (mod.showSlotLabels && (slot.caption || slot.label)) {
+  if (!layoutOnly && mod.showSlotLabels && (slot.caption || slot.label)) {
     const badgeText = slot.caption || slot.label;
     parent.add(
       new Konva.Rect({
@@ -262,6 +293,7 @@ function addModuleToLayer(
   imageMap: Map<string, HTMLImageElement>,
   assets: Asset[],
   bleedOffsetPx: number,
+  layoutOnly = false,
 ) {
   const x = mmToStagePx(mod.xMm) + bleedOffsetPx;
   const y = mmToStagePx(mod.yMm) + bleedOffsetPx;
@@ -413,10 +445,36 @@ function addModuleToLayer(
     const slot = sr.slot;
 
     if (slot.type === 'image') {
-      addImageSlotToGroup(contentGroup, slot, sx, sy, sw, sh, mod, imageMap, assets);
+      addImageSlotToGroup(
+        contentGroup,
+        slot,
+        sx,
+        sy,
+        sw,
+        sh,
+        mod,
+        imageMap,
+        assets,
+        layoutOnly,
+      );
     } else if (slot.type === 'text') {
       const labelOffset = mod.showSlotLabels ? 11 : 0;
-      if (mod.showSlotLabels) {
+      if (layoutOnly) {
+        contentGroup.add(
+          new Konva.Rect({
+            x: sx,
+            y: sy,
+            width: sw,
+            height: Math.max(10, sh),
+            fill: 'rgba(255,255,255,0.68)',
+            stroke: '#D2D6DC',
+            strokeWidth: 0.7,
+            dash: [3, 3],
+            cornerRadius: 2,
+          }),
+        );
+      }
+      if (!layoutOnly && mod.showSlotLabels) {
         contentGroup.add(
           new Konva.Text({
             x: sx,
@@ -524,24 +582,32 @@ export async function renderBoardToDataUrl(
   dpi = 300,
   mimeType: 'image/png' | 'image/jpeg' = 'image/png',
   assets: Asset[] = [],
-  options: { includeBleed?: boolean } = {},
+  options: { includeBleed?: boolean; layoutOnly?: boolean; project?: Project } = {},
 ): Promise<string> {
-  const bleedMm = options.includeBleed ? board.bleedMm : 0;
-  const totalWidthMm = board.widthMm + bleedMm * 2;
-  const totalHeightMm = board.heightMm + bleedMm * 2;
+  const layoutOnly = Boolean(options.layoutOnly);
+  const renderBoard = layoutOnly
+    ? stripBoardContentForLayout(board, options.project)
+    : board;
+  const renderAssets = layoutOnly ? [] : assets;
+
+  const bleedMm = options.includeBleed ? renderBoard.bleedMm : 0;
+  const totalWidthMm = renderBoard.widthMm + bleedMm * 2;
+  const totalHeightMm = renderBoard.heightMm + bleedMm * 2;
   const bleedOffsetPx = mmToStagePx(bleedMm);
 
   const stageW = mmToStagePx(totalWidthMm);
   const stageH = mmToStagePx(totalHeightMm);
-  const boardWpx = mmToStagePx(board.widthMm);
-  const boardHpx = mmToStagePx(board.heightMm);
+  const boardWpx = mmToStagePx(renderBoard.widthMm);
+  const boardHpx = mmToStagePx(renderBoard.heightMm);
   const targetPxW = mmToExportPx(totalWidthMm, dpi);
   const pixelRatio = targetPxW / stageW;
 
-  const imageMap = await loadKonvaImagesForBoard(board, assets);
+  const imageMap = layoutOnly
+    ? new Map<string, HTMLImageElement>()
+    : await loadKonvaImagesForBoard(renderBoard, renderAssets);
   // Fonts must be ready before any Konva text is rasterised, otherwise the
   // export silently falls back to whatever the browser has.
-  await ensureBoardFonts(board, theme);
+  await ensureBoardFonts(renderBoard, theme);
   const container = document.createElement('div');
   container.style.position = 'fixed';
   container.style.left = '-99999px';
@@ -569,14 +635,14 @@ export async function renderBoardToDataUrl(
         y: 0,
         width: stageW,
         height: stageH,
-        fill: board.backgroundColor,
+        fill: renderBoard.backgroundColor,
       }),
     );
 
-    const marginPx = mmToStagePx(board.safeMarginMm);
+    const marginPx = mmToStagePx(renderBoard.safeMarginMm);
 
     // Decorative 1:1 parity
-    if (board.decorativeStyle === 'guochao-frame') {
+    if (renderBoard.decorativeStyle === 'guochao-frame') {
       layer.add(
         new Konva.Rect({
           x: bleedOffsetPx + marginPx * 0.5,
@@ -588,7 +654,7 @@ export async function renderBoardToDataUrl(
           opacity: 0.45,
         }),
       );
-    } else if (board.decorativeStyle === 'corner-ticks') {
+    } else if (renderBoard.decorativeStyle === 'corner-ticks') {
       const x0 = bleedOffsetPx + marginPx;
       const y0 = bleedOffsetPx + marginPx;
       const x1 = bleedOffsetPx + boardWpx - marginPx;
@@ -618,7 +684,7 @@ export async function renderBoardToDataUrl(
           }),
         );
       }
-    } else if (board.decorativeStyle === 'tech-grid') {
+    } else if (renderBoard.decorativeStyle === 'tech-grid') {
       const step = mmToStagePx(20);
       for (let gx = step; gx < boardWpx; gx += step) {
         layer.add(
@@ -640,7 +706,7 @@ export async function renderBoardToDataUrl(
       }
     }
 
-    if (board.decorativeStyle === 'editorial-lines' && board.showBoardHeader) {
+    if (renderBoard.decorativeStyle === 'editorial-lines' && renderBoard.showBoardHeader) {
       layer.add(
         new Konva.Line({
           points: [
@@ -655,13 +721,13 @@ export async function renderBoardToDataUrl(
       );
     }
 
-    if (board.showBoardHeader) {
+    if (renderBoard.showBoardHeader) {
       layer.add(
         new Konva.Text({
           x: bleedOffsetPx + marginPx + mmToStagePx(1.5),
           y: bleedOffsetPx + marginPx + mmToStagePx(1.8),
           width: boardWpx - marginPx * 2 - mmToStagePx(3),
-          text: board.headerTitle,
+          text: renderBoard.headerTitle,
           fontSize: ptToStagePx(13),
           fontStyle: 'bold',
           fontFamily: getFontStack(theme.titleFont),
@@ -673,7 +739,7 @@ export async function renderBoardToDataUrl(
           x: bleedOffsetPx + marginPx + mmToStagePx(1.5),
           y: bleedOffsetPx + marginPx + mmToStagePx(8.2),
           width: boardWpx - marginPx * 2 - mmToStagePx(3),
-          text: board.headerSubtitle,
+          text: renderBoard.headerSubtitle,
           fontSize: ptToStagePx(7.5),
           fontFamily: getFontStack(theme.bodyFont),
           fill: theme.mutedTextColor,
@@ -682,16 +748,23 @@ export async function renderBoardToDataUrl(
       );
     }
 
-    const sorted = [...board.modules]
+    const sorted = [...renderBoard.modules]
       .filter((m) => m.visible)
       .sort((a, b) => a.zIndex - b.zIndex);
 
     for (const mod of sorted) {
-      addModuleToLayer(layer, mod, imageMap, assets, bleedOffsetPx);
+      addModuleToLayer(
+        layer,
+        mod,
+        imageMap,
+        renderAssets,
+        bleedOffsetPx,
+        layoutOnly,
+      );
     }
 
     // Print crop marks on bleed corners
-    if (options.includeBleed && board.showCropMarks && bleedMm > 0) {
+    if (options.includeBleed && renderBoard.showCropMarks && bleedMm > 0) {
       const tx0 = bleedOffsetPx;
       const ty0 = bleedOffsetPx;
       const tx1 = bleedOffsetPx + boardWpx;
@@ -762,6 +835,7 @@ export async function exportBoardAsPng(
   assets: Asset[],
   dpi = 300,
   includeBleed = false,
+  layoutOnly = false,
 ) {
   const dataUrl = await renderBoardToDataUrl(
     board,
@@ -769,10 +843,13 @@ export async function exportBoardAsPng(
     dpi,
     'image/png',
     assets,
-    { includeBleed },
+    { includeBleed, layoutOnly, project },
   );
   const blob = dataUrlToBlob(dataUrl);
-  const safeName = `${project.name}_${board.title}_${dpi}dpi`.replace(/[\\/:*?"<>|]/g, '_');
+  const boardSlug = getDecoupledBoardSlug(project, board);
+  const safeName = layoutOnly
+    ? `展板版式参考_${boardSlug}_${dpi}dpi`
+    : `${project.name}_${board.title}_${dpi}dpi`.replace(/[\\/:*?"<>|]/g, '_');
   triggerBlobDownload(blob, `${safeName}.png`);
 }
 
@@ -782,6 +859,7 @@ export async function exportBoardsAsPdf(
   assets: Asset[],
   dpi = 200,
   includeBleed = false,
+  layoutOnly = false,
 ) {
   if (boards.length === 0) return;
   const { jsPDF } = await import('jspdf');
@@ -810,13 +888,106 @@ export async function exportBoardsAsPdf(
       dpi,
       'image/jpeg',
       assets,
-      { includeBleed },
+      { includeBleed, layoutOnly, project },
     );
     doc.addImage(imgDataUrl, 'JPEG', 0, 0, w, h);
   }
 
-  const safeName = `${project.name}_系列展板`.replace(/[\\/:*?"<>|]/g, '_');
+  const safeName = layoutOnly
+    ? `展板版式参考_${boards.length}页`
+    : `${project.name}_系列展板`.replace(/[\\/:*?"<>|]/g, '_');
   doc.save(`${safeName}.pdf`);
+}
+
+function safeExportSegment(value: string): string {
+  return value.replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, '');
+}
+
+function getDecoupledBoardSlug(
+  project: Project,
+  board: Board,
+  fallback = '展板排版',
+): string {
+  const clean = sanitizeLayoutText(board.role || board.title, project, fallback);
+  return safeExportSegment(clean) || fallback;
+}
+
+function formatBoardPromptTxtBody(compiled: CompiledBoardPrompt): string {
+  return [
+    compiled.fullPrompt,
+    '',
+    '========================================',
+    '## Midjourney / Niji 参数版（纯排版指令）',
+    compiled.midjourneyPrompt,
+    '',
+    '========================================',
+    '## Flux / SD 区域描述版（纯排版指令）',
+    compiled.fluxPrompt,
+    '',
+    '========================================',
+    '## 结构化 JSON（纯排版指令）',
+    compiled.structuredJsonPrompt,
+    '',
+    '========================================',
+    '## 负面约束提示词（Negative Prompt）',
+    compiled.negativePrompt,
+  ].join('\n\n');
+}
+
+export async function buildSeriesBatchZip(
+  project: Project,
+  boards: Board[],
+  assets: Asset[],
+  dpi = 300,
+  includeBleed = false,
+  renderBoard: typeof renderBoardToDataUrl = renderBoardToDataUrl,
+  layoutOnly = true,
+) {
+  const JSZip = (await import('jszip')).default;
+  const zip = new JSZip();
+
+  // Keep all exported artifacts flat at ZIP root so extracting the archive
+  // produces only a single top-level folder without nested subfolders, and keep
+  // decoupled layout packages free of IP names, character imagery, or backup data.
+  for (let i = 0; i < boards.length; i++) {
+    const board = boards[i];
+    const dataUrl = await renderBoard(
+      board,
+      project.theme,
+      dpi,
+      'image/png',
+      assets,
+      { includeBleed, layoutOnly, project },
+    );
+    const base64 = dataUrl.split(',')[1];
+    const boardSlug = getDecoupledBoardSlug(project, board);
+    const prefix = `${String(i + 1).padStart(2, '0')}_${boardSlug}`;
+    const pngSuffix = layoutOnly ? '版式参考' : `${dpi}dpi`;
+    zip.file(
+      layoutOnly ? `${prefix}_${pngSuffix}_${dpi}dpi.png` : `${prefix}_${pngSuffix}.png`,
+      base64,
+      { base64: true },
+    );
+
+    const compiled = buildBoardPrompt(project, board, assets);
+    zip.file(`${prefix}_prompt.txt`, formatBoardPromptTxtBody(compiled));
+    zip.file(`${prefix}.layout.json`, compiled.layoutBlueprintJson);
+  }
+
+  if (!layoutOnly) {
+    const bundle = ProjectExportBundleSchema.parse({
+      format: 'ip-board-project-v2',
+      exportedAt: new Date().toISOString(),
+      project,
+      assets,
+    });
+    zip.file('project_archive.ipboard.json', JSON.stringify(bundle, null, 2));
+  }
+
+  return {
+    zip,
+    filename: `展板排版批量导出_${boards.length}页.zip`,
+  };
 }
 
 export async function exportSeriesBatchZip(
@@ -825,48 +996,19 @@ export async function exportSeriesBatchZip(
   assets: Asset[],
   dpi = 300,
   includeBleed = false,
+  layoutOnly = true,
 ) {
-  const JSZip = (await import('jszip')).default;
-  const zip = new JSZip();
-  const safeProjName = project.name.replace(/[\\/:*?"<>|]/g, '_');
-
-  for (let i = 0; i < boards.length; i++) {
-    const board = boards[i];
-    const dataUrl = await renderBoardToDataUrl(
-      board,
-      project.theme,
-      dpi,
-      'image/png',
-      assets,
-      { includeBleed },
-    );
-    const base64 = dataUrl.split(',')[1];
-    const safeBoardTitle = board.title.replace(/[\\/:*?"<>|]/g, '_');
-    zip.file(`${String(i + 1).padStart(2, '0')}_${safeBoardTitle}_${dpi}dpi.png`, base64, {
-      base64: true,
-    });
-
-    const compiled = buildBoardPrompt(project, board, assets);
-    zip.file(
-      `prompts/${String(i + 1).padStart(2, '0')}_${safeBoardTitle}_prompt.txt`,
-      `${compiled.fullPrompt}\n\n## Midjourney / Niji\n${compiled.midjourneyPrompt}\n\n## Negative Prompt\n${compiled.negativePrompt}\n`,
-    );
-    zip.file(
-      `blueprints/${String(i + 1).padStart(2, '0')}_${safeBoardTitle}.layout.json`,
-      compiled.layoutBlueprintJson,
-    );
-  }
-
-  const bundle = ProjectExportBundleSchema.parse({
-    format: 'ip-board-project-v2',
-    exportedAt: new Date().toISOString(),
+  const { zip, filename } = await buildSeriesBatchZip(
     project,
+    boards,
     assets,
-  });
-  zip.file(`${safeProjName}.ipboard.json`, JSON.stringify(bundle, null, 2));
-
+    dpi,
+    includeBleed,
+    renderBoardToDataUrl,
+    layoutOnly,
+  );
   const content = await zip.generateAsync({ type: 'blob' });
-  triggerBlobDownload(content, `${safeProjName}_系列展板批量导出.zip`);
+  triggerBlobDownload(content, filename);
 }
 
 export function exportProjectJson(project: Project, assets: Asset[] = []) {
@@ -886,8 +1028,8 @@ export function exportProjectJson(project: Project, assets: Asset[] = []) {
 export function exportLayoutBlueprintJson(project: Project, board: Board) {
   const json = buildLayoutBlueprint(project, board);
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-  const safeName = `${project.name}_${board.title}`.replace(/[\\/:*?"<>|]/g, '_');
-  triggerBlobDownload(blob, `${safeName}.layout.json`);
+  const boardSlug = getDecoupledBoardSlug(project, board);
+  triggerBlobDownload(blob, `展板排版蓝图_${boardSlug}.layout.json`);
 }
 
 export function exportBoardPromptTxt(
@@ -896,29 +1038,11 @@ export function exportBoardPromptTxt(
   assets: Asset[] = [],
 ) {
   const compiled = buildBoardPrompt(project, board, assets);
-  const body = [
-    compiled.fullPrompt,
-    '',
-    '========================================',
-    '## Midjourney / Niji 参数版',
-    compiled.midjourneyPrompt,
-    '',
-    '========================================',
-    '## Flux / SD 区域描述版',
-    compiled.fluxPrompt,
-    '',
-    '========================================',
-    '## 负面约束提示词（Negative Prompt）',
-    compiled.negativePrompt,
-    '',
-    '========================================',
-    '## 分模块提示词明细',
-    ...compiled.modulePrompts.map((m) => m.prompt),
-  ].join('\n\n');
-
-  const blob = new Blob([body], { type: 'text/plain;charset=utf-8' });
-  const safeName = `${project.name}_${board.title}_prompt`.replace(/[\\/:*?"<>|]/g, '_');
-  triggerBlobDownload(blob, `${safeName}.txt`);
+  const blob = new Blob([formatBoardPromptTxtBody(compiled)], {
+    type: 'text/plain;charset=utf-8',
+  });
+  const boardSlug = getDecoupledBoardSlug(project, board);
+  triggerBlobDownload(blob, `展板排版提示词_${boardSlug}.txt`);
 }
 
 export async function parseImportedProjectJson(

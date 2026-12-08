@@ -5,10 +5,6 @@ import type { Project, Template, Theme } from '@/schemas/project';
 import { createId } from '@/utils/id';
 import { BOARD_SIZE_PRESETS, type BoardSizePreset } from '@/utils/units';
 import { BUILTIN_THEMES, cloneModulesWithNewIds } from './templates';
-import {
-  modulesUseTeaTemplateAssets,
-  scopeTeaAssetId,
-} from './teaIllustrations';
 
 function modWithOverrides(
   defId: string,
@@ -27,22 +23,6 @@ function modWithOverrides(
     heightMm,
   });
   return patch ? patch(instance) : instance;
-}
-
-function bindImageAssets(
-  mod: ModuleInstance,
-  assetIds: string[],
-  fit: 'contain' | 'cover' = 'contain',
-): ModuleInstance {
-  let idx = 0;
-  return {
-    ...mod,
-    slots: mod.slots.map((s) =>
-      s.type === 'image'
-        ? { ...s, assetId: assetIds[idx++] ?? assetIds[0], fit }
-        : s,
-    ),
-  };
 }
 
 export function createBlankBoard(
@@ -86,8 +66,8 @@ export function createBlankBoard(
 }
 
 export function createEmptyProject(
-  name = '未命名 IP 展板项目',
-  themePrompt = '原创文化 IP 形象设计',
+  name = '未命名模板项目',
+  themePrompt = 'IP 形象展板排版设计',
   sizePreset: BoardSizePreset = 'A3_PORTRAIT',
 ): Project {
   const now = Date.now();
@@ -133,24 +113,13 @@ export function createProjectFromTemplate(
   const projectId = createId('proj');
   const theme = { ...template.theme, id: createId('theme') };
   const boardId = createId('board');
-  const isTeaTemplate = template.id === 'tpl_guochao_tea_panorama';
-  const usesTeaAssets = modulesUseTeaTemplateAssets(template.modules);
-  const clonedModules = cloneModulesWithNewIds(template.modules).map((m) => ({
-    ...m,
-    slots: m.slots.map((s) =>
-      s.type === 'image' && s.assetId
-        ? { ...s, assetId: scopeTeaAssetId(projectId, s.assetId) }
-        : s,
-    ),
-  }));
+  const clonedModules = cloneModulesWithNewIds(template.modules);
   const board: Board = {
     id: boardId,
     projectId,
     order: 0,
-    title: isTeaTemplate
-      ? '01 · 茶灵小芽全案'
-      : '01 · ' + template.name.split('·')[0].trim(),
-    role: template.category,
+    title: `01 · ${template.name}`,
+    role: template.name,
     sizePreset: template.boardSizePreset,
     widthMm: template.widthMm,
     heightMm: template.heightMm,
@@ -172,31 +141,21 @@ export function createProjectFromTemplate(
 
   return {
     id: projectId,
-    name: projectName || `${template.name.split('·')[0].trim()} · 新项目`,
+    name: projectName || `${template.name} · 新项目`,
     themePrompt: template.description,
     description: `基于「${template.name}」创建`,
-    ipProfile: isTeaTemplate
-      ? {
-          characterName: projectName || '茶灵小芽',
-          englishName: 'CHA LING XIAOYA',
-          identity: '原创茶文化 IP 形象 / 乡村文旅推广大使',
-          tagline: '以一叶茶芽 · 传千年茶香',
-          primaryColors: ['#6BA96B', '#B9D98A', '#F8F4E9'],
-        }
-      : {
-          characterName: projectName || '新 IP 角色',
-          englishName: 'IP CHARACTER',
-          identity: template.category,
-          tagline: template.description,
-          primaryColors: [
-            theme.accentColor,
-            theme.primaryColor,
-            theme.backgroundColor,
-          ],
-        },
-    masterAssetId: usesTeaAssets
-      ? scopeTeaAssetId(projectId, 'asset_tea_hero')
-      : undefined,
+    ipProfile: {
+      characterName: projectName || '未命名角色',
+      englishName: 'IP CHARACTER',
+      identity: 'IP 形象设定',
+      tagline: template.description,
+      primaryColors: [
+        theme.accentColor,
+        theme.primaryColor,
+        theme.backgroundColor,
+      ],
+    },
+    masterAssetId: undefined,
     createdAt: now,
     updatedAt: now,
     theme,
@@ -206,7 +165,7 @@ export function createProjectFromTemplate(
 }
 
 /**
- * Rich 5-board sample project ("原创国潮少年 IP「云小墨」")
+ * Rich 5-board sample project ("模板示例 · 系列展板（模板1-5）")
  * ImageSlots strictly reference Asset IDs stored in IndexedDB `assets` table.
  */
 export function createSampleSeriesProject(): Project {
@@ -215,7 +174,7 @@ export function createSampleSeriesProject(): Project {
   const theme: Theme = {
     ...BUILTIN_THEMES[0],
     id: createId('theme'),
-    name: '东方潮玩 · 暖灰赤陶规范',
+    name: '模板样式 1（默认）',
   };
 
   const b1Id = createId('board');
@@ -228,8 +187,8 @@ export function createSampleSeriesProject(): Project {
     id: b1Id,
     projectId,
     order: 0,
-    title: '01 · IP 基础形象',
-    role: 'IP 基础形象',
+    title: '模板1 · IP 基础形象',
+    role: '模板1',
     sizePreset: 'A3_PORTRAIT',
     widthMm: 297,
     heightMm: 420,
@@ -243,42 +202,26 @@ export function createSampleSeriesProject(): Project {
     showSafeMargin: true,
     snapEnabled: true,
     showBoardHeader: true,
-    headerTitle: '云小墨 · YUN XIAOMO IP SPECIFICATION',
+    headerTitle: 'TEMPLATE 01 · IP SPECIFICATION',
     headerSubtitle: 'BOARD 01 · BASE CHARACTER & TURNAROUND',
     decorativeStyle: theme.decorativeStyle,
     modules: [
-      modWithOverrides('char_hero', 12, 32, 136, 212, theme, 0, (m) =>
-        bindImageAssets(m, ['asset_sample_hero'], 'contain'),
-      ),
+      modWithOverrides('char_hero', 12, 32, 136, 212, theme, 0),
       modWithOverrides('profile_card', 154, 32, 131, 102, theme, 1, (m) => ({
         ...m,
         slots: m.slots.map((s, i) =>
           s.type === 'text' && i === 0
-            ? { ...s, text: '云小墨 · YUN XIAOMO' }
+            ? { ...s, text: '角色名称 / CHARACTER NAME' }
             : s.type === 'text' && i === 1
-              ? { ...s, text: '原创文化潮玩 IP / 品牌联名大使' }
+              ? { ...s, text: '角色定位 / IP 形象设定' }
               : s,
         ),
       })),
       modWithOverrides('visual_primary_colors', 154, 140, 131, 52, theme, 2),
       modWithOverrides('narr_design_note', 154, 198, 131, 46, theme, 3),
-      modWithOverrides('char_turnaround', 12, 250, 184, 102, theme, 4, (m) =>
-        bindImageAssets(
-          m,
-          ['asset_sample_turn_f', 'asset_sample_turn_s', 'asset_sample_turn_b'],
-          'contain',
-        ),
-      ),
-      modWithOverrides('char_proportion', 202, 250, 83, 102, theme, 5, (m) =>
-        bindImageAssets(m, ['asset_sample_turn_f'], 'contain'),
-      ),
-      modWithOverrides('char_details', 12, 358, 273, 50, theme, 6, (m) =>
-        bindImageAssets(
-          m,
-          ['asset_sample_det_head', 'asset_sample_det_fabric', 'asset_sample_det_prop'],
-          'cover',
-        ),
-      ),
+      modWithOverrides('char_turnaround', 12, 250, 184, 102, theme, 4),
+      modWithOverrides('char_proportion', 202, 250, 83, 102, theme, 5),
+      modWithOverrides('char_details', 12, 358, 273, 50, theme, 6),
     ],
   };
 
@@ -286,8 +229,8 @@ export function createSampleSeriesProject(): Project {
     id: b2Id,
     projectId,
     order: 1,
-    title: '02 · 角色表情与动作',
-    role: '角色表情与动作',
+    title: '模板2 · 表情与动作',
+    role: '模板2',
     sizePreset: 'A3_PORTRAIT',
     widthMm: 297,
     heightMm: 420,
@@ -305,42 +248,10 @@ export function createSampleSeriesProject(): Project {
     headerSubtitle: 'BOARD 02 · STICKERS · ACTIONS · MOOD VARIATIONS',
     decorativeStyle: theme.decorativeStyle,
     modules: [
-      modWithOverrides('expr_stickers', 12, 32, 273, 148, theme, 0, (m) =>
-        bindImageAssets(
-          m,
-          [
-            'asset_sample_st_1',
-            'asset_sample_st_2',
-            'asset_sample_st_3',
-            'asset_sample_st_4',
-            'asset_sample_st_5',
-            'asset_sample_st_6',
-          ],
-          'contain',
-        ),
-      ),
-      modWithOverrides('char_dynamic', 12, 186, 128, 122, theme, 1, (m) =>
-        bindImageAssets(m, ['asset_sample_hero'], 'contain'),
-      ),
-      modWithOverrides('expr_poses', 146, 186, 139, 122, theme, 2, (m) =>
-        bindImageAssets(
-          m,
-          [
-            'asset_sample_turn_f',
-            'asset_sample_turn_s',
-            'asset_sample_st_2',
-            'asset_sample_st_4',
-          ],
-          'contain',
-        ),
-      ),
-      modWithOverrides('expr_actions', 12, 314, 273, 94, theme, 3, (m) =>
-        bindImageAssets(
-          m,
-          ['asset_sample_turn_f', 'asset_sample_hero', 'asset_sample_turn_s'],
-          'contain',
-        ),
-      ),
+      modWithOverrides('expr_stickers', 12, 32, 273, 148, theme, 0),
+      modWithOverrides('char_dynamic', 12, 186, 128, 122, theme, 1),
+      modWithOverrides('expr_poses', 146, 186, 139, 122, theme, 2),
+      modWithOverrides('expr_actions', 12, 314, 273, 94, theme, 3),
     ],
   };
 
@@ -348,8 +259,8 @@ export function createSampleSeriesProject(): Project {
     id: b3Id,
     projectId,
     order: 2,
-    title: '03 · 文创产品开发',
-    role: '文创产品',
+    title: '模板3 · 文创产品开发',
+    role: '模板3',
     sizePreset: 'A3_PORTRAIT',
     widthMm: 297,
     heightMm: 420,
@@ -367,27 +278,13 @@ export function createSampleSeriesProject(): Project {
     headerSubtitle: 'BOARD 03 · PACKAGING · BADGES · PLUSH & STATIONERY',
     decorativeStyle: theme.decorativeStyle,
     modules: [
-      modWithOverrides('merch_products', 12, 32, 176, 134, theme, 0, (m) =>
-        bindImageAssets(m, ['asset_sample_merch_prod'], 'cover'),
-      ),
-      modWithOverrides('merch_packaging', 194, 32, 91, 134, theme, 1, (m) =>
-        bindImageAssets(m, ['asset_sample_merch_pkg'], 'cover'),
-      ),
-      modWithOverrides('merch_badge', 12, 172, 87, 108, theme, 2, (m) =>
-        bindImageAssets(m, ['asset_sample_merch_badge'], 'cover'),
-      ),
-      modWithOverrides('merch_keychain', 105, 172, 87, 108, theme, 3, (m) =>
-        bindImageAssets(m, ['asset_sample_merch_key'], 'cover'),
-      ),
-      modWithOverrides('merch_plush', 198, 172, 87, 108, theme, 4, (m) =>
-        bindImageAssets(m, ['asset_sample_hero'], 'contain'),
-      ),
-      modWithOverrides('merch_stationery', 12, 286, 134, 122, theme, 5, (m) =>
-        bindImageAssets(m, ['asset_sample_det_prop'], 'cover'),
-      ),
-      modWithOverrides('merch_apparel', 152, 286, 133, 122, theme, 6, (m) =>
-        bindImageAssets(m, ['asset_sample_det_fabric'], 'cover'),
-      ),
+      modWithOverrides('merch_products', 12, 32, 176, 134, theme, 0),
+      modWithOverrides('merch_packaging', 194, 32, 91, 134, theme, 1),
+      modWithOverrides('merch_badge', 12, 172, 87, 108, theme, 2),
+      modWithOverrides('merch_keychain', 105, 172, 87, 108, theme, 3),
+      modWithOverrides('merch_plush', 198, 172, 87, 108, theme, 4),
+      modWithOverrides('merch_stationery', 12, 286, 134, 122, theme, 5),
+      modWithOverrides('merch_apparel', 152, 286, 133, 122, theme, 6),
     ],
   };
 
@@ -395,8 +292,8 @@ export function createSampleSeriesProject(): Project {
     id: b4Id,
     projectId,
     order: 3,
-    title: '04 · 品牌应用延展',
-    role: '品牌应用',
+    title: '模板4 · 品牌应用延展',
+    role: '模板4',
     sizePreset: 'A3_PORTRAIT',
     widthMm: 297,
     heightMm: 420,
@@ -414,21 +311,11 @@ export function createSampleSeriesProject(): Project {
     headerSubtitle: 'BOARD 04 · POSTERS · VI SYSTEM · POP-UP EXHIBITION',
     decorativeStyle: theme.decorativeStyle,
     modules: [
-      modWithOverrides('brand_poster', 12, 32, 126, 194, theme, 0, (m) =>
-        bindImageAssets(m, ['asset_sample_brand_poster'], 'cover'),
-      ),
-      modWithOverrides('brand_identity', 144, 32, 141, 94, theme, 1, (m) =>
-        bindImageAssets(m, ['asset_sample_cul_3', 'asset_sample_merch_pkg'], 'cover'),
-      ),
-      modWithOverrides('brand_social', 144, 132, 141, 94, theme, 2, (m) =>
-        bindImageAssets(m, ['asset_sample_st_1', 'asset_sample_brand_poster'], 'cover'),
-      ),
-      modWithOverrides('brand_space', 12, 232, 162, 176, theme, 3, (m) =>
-        bindImageAssets(m, ['asset_sample_brand_space'], 'cover'),
-      ),
-      modWithOverrides('brand_product', 180, 232, 105, 176, theme, 4, (m) =>
-        bindImageAssets(m, ['asset_sample_merch_prod'], 'cover'),
-      ),
+      modWithOverrides('brand_poster', 12, 32, 126, 194, theme, 0),
+      modWithOverrides('brand_identity', 144, 32, 141, 94, theme, 1),
+      modWithOverrides('brand_social', 144, 132, 141, 94, theme, 2),
+      modWithOverrides('brand_space', 12, 232, 162, 176, theme, 3),
+      modWithOverrides('brand_product', 180, 232, 105, 176, theme, 4),
     ],
   };
 
@@ -436,8 +323,8 @@ export function createSampleSeriesProject(): Project {
     id: b5Id,
     projectId,
     order: 4,
-    title: '05 · 文化背景与设计理念',
-    role: '文化背景与设计理念',
+    title: '模板5 · 背景与设计理念',
+    role: '模板5',
     sizePreset: 'A3_PORTRAIT',
     widthMm: 297,
     heightMm: 420,
@@ -455,42 +342,32 @@ export function createSampleSeriesProject(): Project {
     headerSubtitle: 'BOARD 05 · HERITAGE EXTRACTION · CREATIVE RATIONALE',
     decorativeStyle: theme.decorativeStyle,
     modules: [
-      modWithOverrides('narr_elements', 12, 32, 273, 102, theme, 0, (m) =>
-        bindImageAssets(
-          m,
-          ['asset_sample_cul_1', 'asset_sample_cul_2', 'asset_sample_cul_3'],
-          'cover',
-        ),
-      ),
-      modWithOverrides('narr_culture_bg', 12, 140, 152, 118, theme, 1, (m) =>
-        bindImageAssets(m, ['asset_sample_cul_1'], 'cover'),
-      ),
+      modWithOverrides('narr_elements', 12, 32, 273, 102, theme, 0),
+      modWithOverrides('narr_culture_bg', 12, 140, 152, 118, theme, 1),
       modWithOverrides('narr_concept', 170, 140, 115, 56, theme, 2),
       modWithOverrides('visual_secondary_colors', 170, 202, 115, 56, theme, 3),
-      modWithOverrides('narr_process', 12, 264, 273, 86, theme, 4, (m) =>
-        bindImageAssets(
-          m,
-          ['asset_sample_cul_2', 'asset_sample_turn_f', 'asset_sample_hero'],
-          'contain',
-        ),
-      ),
+      modWithOverrides('narr_process', 12, 264, 273, 86, theme, 4),
       modWithOverrides('visual_typography', 12, 356, 273, 52, theme, 5),
     ],
   };
 
   return {
     id: projectId,
-    name: '原创国潮少年 IP「云小墨」系列展板',
-    themePrompt: '原创国潮 IP 设计：潮玩少年「云小墨」形象、表情、文创及品牌空间应用',
-    description: '五联完整系列展板示例（基础形象 / 表情动作 / 文创产品 / 品牌应用 / 文化叙事）',
+    name: '模板示例 · 系列展板（模板1-5）',
+    themePrompt: 'IP 展板模板系列：模板1 基础形象、模板2 表情动作、模板3 文创衍生、模板4 品牌应用、模板5 背景理念',
+    description: '五联系列模板示例（模板1 基础形象 / 模板2 表情动作 / 模板3 文创产品 / 模板4 品牌应用 / 模板5 背景理念）',
     ipProfile: {
-      characterName: '云小墨',
-      englishName: 'YUN XIAOMO',
-      identity: '原创文化潮玩 IP / 品牌联名大使',
-      tagline: '融合东方建筑轮廓与现代几何语言，打造兼具辨识度与文创延展力的原创 IP',
-      primaryColors: ['#D46B2C', '#263440', '#F3EDE2'],
+      characterName: '示例角色',
+      englishName: 'TEMPLATE IP',
+      identity: 'IP 形象设定模板',
+      tagline: '模块化 IP 形象展板标准排版示例',
+      primaryColors: [
+        theme.accentColor,
+        theme.primaryColor,
+        theme.backgroundColor,
+      ],
     },
-    masterAssetId: 'asset_sample_hero',
+    masterAssetId: undefined,
     createdAt: now - 3600_000,
     updatedAt: now - 120_000,
     theme,
