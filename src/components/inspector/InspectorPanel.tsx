@@ -106,11 +106,7 @@ export function InspectorPanel({
           ))}
 
         {rightTab === 'prompt' && (
-          <PromptAndTokensPanel
-            project={project}
-            board={board}
-            assets={assets}
-          />
+          <PromptAndTokensPanel project={project} board={board} />
         )}
 
         {rightTab === 'qa' && (

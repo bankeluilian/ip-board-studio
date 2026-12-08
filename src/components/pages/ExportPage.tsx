@@ -52,7 +52,7 @@ export function ExportPage() {
     url: string;
   } | null>(null);
   const [exportingTask, setExportingTask] = useState<string | null>(null);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [promptCopied, setPromptCopied] = useState(false);
   const [fontState, setFontState] = useState<{
     key: string;
     report: FontCheckReport;
@@ -145,8 +145,8 @@ export function ExportPage() {
 
   const compiledPrompt = useMemo(() => {
     if (!currentProject || !selectedBoard) return null;
-    return buildBoardPrompt(currentProject, selectedBoard, assets);
-  }, [currentProject, selectedBoard, assets]);
+    return buildBoardPrompt(currentProject, selectedBoard);
+  }, [currentProject, selectedBoard]);
 
   if (!currentProject || !selectedBoard || !compiledPrompt) {
     return (
@@ -156,10 +156,10 @@ export function ExportPage() {
     );
   }
 
-  const copyText = async (key: string, text: string) => {
-    await navigator.clipboard.writeText(text);
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 1800);
+  const copyPrompt = async () => {
+    await navigator.clipboard.writeText(compiledPrompt.fullPrompt);
+    setPromptCopied(true);
+    setTimeout(() => setPromptCopied(false), 1800);
   };
 
   const bleedDelta = includeBleed ? selectedBoard.bleedMm * 2 : 0;
@@ -172,10 +172,10 @@ export function ExportPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg font-semibold text-[var(--text-primary)]">
-              导出中心与 AI 提示词编译器
+              导出中心
             </h1>
             <p className="text-xs text-[var(--text-muted)]">
-              离线高倍 Konva 渲染与画布实时 1:1 一致，支持印刷出血、双格式 JSON、多格式 AI 提示词与系列批量打包。
+              支持导出展板图片、PDF、排版提示词和工程文件，也可打包整套展板。
             </p>
           </div>
 
@@ -286,9 +286,7 @@ export function ExportPage() {
             <Tabs defaultValue="export" className="space-y-4">
               <TabsList>
                 <TabsTrigger value="export">图片 / PDF / 双 JSON 导出</TabsTrigger>
-                <TabsTrigger value="prompt">
-                  多格式 AI 提示词与样式蓝图
-                </TabsTrigger>
+                <TabsTrigger value="prompt">AI 排版提示词</TabsTrigger>
               </TabsList>
 
               <TabsContent value="export" className="space-y-4">
@@ -499,31 +497,26 @@ export function ExportPage() {
               </TabsContent>
 
               <TabsContent value="prompt" className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] px-3 py-2">
-                  <div className="text-[12px] text-[var(--text-secondary)]">
-                    已同步画布实时数据：{selectedBoard.modules.filter((m) => m.visible).length} 个可见模块 ·{' '}
-                    {selectedBoard.widthMm}×{selectedBoard.heightMm}mm
-                  </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[12px] text-[var(--text-muted)]">
+                    可与版式参考图一起使用。
+                  </p>
                   <div className="flex items-center gap-2">
                     <Button
                       variant="outline"
                       size="xs"
-                      onClick={() =>
-                        void copyText('full', compiledPrompt.fullPrompt)
-                      }
+                      onClick={() => void copyPrompt()}
                     >
-                      {copiedKey === 'full' ? (
+                      {promptCopied ? (
                         <Check className="h-3 w-3 text-[var(--success)]" />
                       ) : (
                         <Copy className="h-3 w-3" />
                       )}
-                      {copiedKey === 'full' ? '已复制' : '复制全量指令'}
+                      {promptCopied ? '已复制' : '复制提示词'}
                     </Button>
                     <Button
                       size="xs"
-                      onClick={() =>
-                        exportBoardPromptTxt(currentProject, selectedBoard, assets)
-                      }
+                      onClick={() => exportBoardPromptTxt(currentProject, selectedBoard)}
                     >
                       <Download className="h-3 w-3" />
                       导出 TXT
@@ -531,137 +524,9 @@ export function ExportPage() {
                   </div>
                 </div>
 
-                <Tabs defaultValue="full" className="space-y-2.5">
-                  <TabsList className="flex-wrap">
-                    <TabsTrigger value="full">中文全量指令</TabsTrigger>
-                    <TabsTrigger value="mj">Midjourney / Niji</TabsTrigger>
-                    <TabsTrigger value="flux">Flux / SD 区域</TabsTrigger>
-                    <TabsTrigger value="json">结构化 JSON</TabsTrigger>
-                    <TabsTrigger value="modules">
-                      分模块 ({compiledPrompt.modulePrompts.length})
-                    </TabsTrigger>
-                    <TabsTrigger value="negative">负面约束</TabsTrigger>
-                  </TabsList>
-
-                  <TabsContent value="full">
-                    <pre className="max-h-[380px] overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3 font-mono text-[12px] leading-relaxed text-[var(--text-primary)]">
-                      {compiledPrompt.fullPrompt}
-                    </pre>
-                  </TabsContent>
-
-                  <TabsContent value="mj">
-                    <div className="space-y-2">
-                      <Button
-                        variant="outline"
-                        size="xs"
-                        onClick={() =>
-                          void copyText('mj', compiledPrompt.midjourneyPrompt)
-                        }
-                      >
-                        <Copy className="h-3 w-3" />
-                        {copiedKey === 'mj' ? '已复制 MJ 指令' : '复制 MJ / Niji 指令'}
-                      </Button>
-                      <pre className="max-h-[360px] overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3 font-mono text-[12px] leading-relaxed text-[var(--text-primary)]">
-                        {compiledPrompt.midjourneyPrompt}
-                      </pre>
-                    </div>
-                  </TabsContent>
-
-                  <TabsContent value="flux">
-                    <div className="space-y-2">
-                      <Button
-                        variant="outline"
-                        size="xs"
-                        onClick={() =>
-                          void copyText('flux', compiledPrompt.fluxPrompt)
-                        }
-                      >
-                        <Copy className="h-3 w-3" />
-                        {copiedKey === 'flux' ? '已复制 Flux 区域指令' : '复制 Flux 区域指令'}
-                      </Button>
-                      <pre className="max-h-[360px] overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3 font-mono text-[12px] leading-relaxed text-[var(--text-primary)]">
-                        {compiledPrompt.fluxPrompt}
-                      </pre>
-                    </div>
-                  </TabsContent>
-
-                  <TabsContent value="json">
-                    <div className="space-y-2">
-                      <Button
-                        variant="outline"
-                        size="xs"
-                        onClick={() =>
-                          void copyText('json', compiledPrompt.structuredJsonPrompt)
-                        }
-                      >
-                        <Copy className="h-3 w-3" />
-                        {copiedKey === 'json' ? '已复制 JSON Prompt' : '复制 JSON Prompt'}
-                      </Button>
-                      <pre className="max-h-[360px] overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3 font-mono text-[12px] leading-relaxed text-[var(--text-primary)]">
-                        {compiledPrompt.structuredJsonPrompt}
-                      </pre>
-                    </div>
-                  </TabsContent>
-
-                  <TabsContent value="modules">
-                    <div className="max-h-[380px] space-y-2 overflow-y-auto pr-1">
-                      {compiledPrompt.modulePrompts.map((mp) => (
-                        <div
-                          key={mp.moduleId}
-                          className="rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-2.5"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-[var(--text-primary)]">
-                              {mp.moduleName}
-                            </span>
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              onClick={() => void copyText(mp.moduleId, mp.prompt)}
-                            >
-                              {copiedKey === mp.moduleId ? (
-                                <Check className="h-3 w-3 text-[var(--success)]" />
-                              ) : (
-                                <Copy className="h-3 w-3" />
-                              )}
-                              复制
-                            </Button>
-                          </div>
-                          <pre className="mt-1.5 whitespace-pre-wrap font-mono text-[12px] leading-relaxed text-[var(--text-secondary)]">
-                            {mp.prompt}
-                          </pre>
-                        </div>
-                      ))}
-                    </div>
-                  </TabsContent>
-
-                  <TabsContent value="negative">
-                    <div className="space-y-2 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium text-[var(--text-primary)]">
-                          负面约束（Negative Prompt）
-                        </span>
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          onClick={() =>
-                            void copyText('neg', compiledPrompt.negativePrompt)
-                          }
-                        >
-                          {copiedKey === 'neg' ? (
-                            <Check className="h-3 w-3 text-[var(--success)]" />
-                          ) : (
-                            <Copy className="h-3 w-3" />
-                          )}
-                          复制负面词
-                        </Button>
-                      </div>
-                      <pre className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed text-[var(--text-secondary)]">
-                        {compiledPrompt.negativePrompt}
-                      </pre>
-                    </div>
-                  </TabsContent>
-                </Tabs>
+                <p className="max-h-[380px] overflow-y-auto whitespace-pre-wrap break-words rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3 text-[12px] leading-relaxed text-[var(--text-primary)]">
+                  {compiledPrompt.fullPrompt}
+                </p>
               </TabsContent>
             </Tabs>
           </div>

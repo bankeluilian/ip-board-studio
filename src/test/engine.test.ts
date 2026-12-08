@@ -176,7 +176,7 @@ describe('4-Scheme Auto-Layout & Collision Engine', () => {
   });
 });
 
-describe('Alignment, History, Multi-Format Prompt Builder & QA', () => {
+describe('Alignment, History, Layout Prompt Builder & QA', () => {
   it('computes internal slots and aligns/distributes modules cleanly', () => {
     const theme = BUILTIN_THEMES[0];
     const turn = instantiateModule(getModuleDefinition('char_turnaround')!, 20, 40, theme, 0);
@@ -208,34 +208,35 @@ describe('Alignment, History, Multi-Format Prompt Builder & QA', () => {
     expect(h.present.count).toBe(3);
   });
 
-  it('compiles decoupled IP-agnostic layout prompts across 4 formats, Design Tokens, and Blueprint JSON', () => {
+  it('describes the visible layout in natural language while leaving the IP and copy external', () => {
     const project = createSampleSeriesProject();
     const board = project.boards[0];
-    board.modules[0] = { ...board.modules[0], xMm: 15, yMm: 35, locked: true };
+    board.modules[0] = {
+      ...board.modules[0],
+      xMm: 15,
+      yMm: 35,
+      rotation: 12,
+      locked: true,
+    };
+    board.modules[1] = { ...board.modules[1], name: '隐藏模块测试', visible: false };
     const compiled = buildBoardPrompt(project, board);
 
-    expect(compiled.fullPrompt).toContain('297 × 420 mm');
-    expect(compiled.fullPrompt).toContain('15mm, 35mm');
+    expect(compiled.fullPrompt).toMatch(/^请/);
+    expect(compiled.fullPrompt).toContain('297 × 420 毫米');
+    expect(compiled.fullPrompt).toContain('距画布左边 15 毫米、距顶边 35 毫米');
+    expect(compiled.fullPrompt).toContain('12°');
     expect(compiled.fullPrompt).toContain('已锁定');
-    expect(compiled.fullPrompt).toContain('怎么排');
-    expect(compiled.fullPrompt).toContain('外部');
-    expect(compiled.midjourneyPrompt).toContain('--ar');
-    expect(compiled.midjourneyPrompt).toContain('LAYOUT TEMPLATE ONLY');
-    expect(compiled.fluxPrompt).toContain('[Regional Composition');
-    expect(JSON.parse(compiled.structuredJsonPrompt).panels).toHaveLength(
-      board.modules.length,
+    expect(compiled.fullPrompt).toContain('角色参考图');
+    expect(compiled.fullPrompt).not.toContain('隐藏模块测试');
+    expect(compiled.fullPrompt).not.toMatch(/^#|^-\s|--ar|--cref|\[Regional Composition/m);
+    expect(JSON.parse(compiled.layoutBlueprintJson).modules).toHaveLength(
+      board.modules.length - 1,
     );
     expect(compiled.designTokensCss).toContain('--brand-accent:');
     expect(compiled.layoutBlueprintJson).not.toContain('data:image/');
 
     // Must not contain any IP character name, project name, filename, or sample copywriting
-    const serialized = [
-      compiled.fullPrompt,
-      compiled.midjourneyPrompt,
-      compiled.fluxPrompt,
-      compiled.structuredJsonPrompt,
-      compiled.layoutBlueprintJson,
-    ].join('\n');
+    const serialized = [compiled.fullPrompt, compiled.layoutBlueprintJson].join('\n');
     expect(serialized).not.toContain('示例角色');
     expect(serialized).not.toContain('TEMPLATE IP');
     expect(serialized).not.toContain('模块化 IP 形象展板标准排版示例');
@@ -244,13 +245,7 @@ describe('Alignment, History, Multi-Format Prompt Builder & QA', () => {
     const teaTpl = BUILTIN_TEMPLATES.find((t) => t.id === 'tpl_guochao_tea_panorama')!;
     const teaProj = createProjectFromTemplate(teaTpl);
     const teaCompiled = buildBoardPrompt(teaProj, teaProj.boards[0]);
-    const teaSerialized = [
-      teaCompiled.fullPrompt,
-      teaCompiled.midjourneyPrompt,
-      teaCompiled.fluxPrompt,
-      teaCompiled.structuredJsonPrompt,
-      teaCompiled.layoutBlueprintJson,
-    ].join('\n');
+    const teaSerialized = [teaCompiled.fullPrompt, teaCompiled.layoutBlueprintJson].join('\n');
     expect(teaSerialized).not.toContain('茶灵小芽');
     expect(teaSerialized).not.toContain('CHA LING XIAOYA');
     expect(teaSerialized).not.toContain('走！一起去寻一片好茶');
@@ -464,11 +459,15 @@ describe('AI Services & Asset-Separated IndexedDB Storage', () => {
     expect(zip.files['01_模板1_版式参考_300dpi.png']).toBeDefined();
     expect(zip.files['02_模板2_prompt.txt']).toBeDefined();
 
-    const promptEntry = entries.find((e) => e.name.endsWith('_prompt.txt'))!;
-    const promptBody = await promptEntry.async('string');
+    const firstPrompt = zip.files['01_模板1_prompt.txt'];
+    const secondPrompt = zip.files['02_模板2_prompt.txt'];
+    const promptBody = await firstPrompt.async('string');
+    expect(promptBody).toBe(buildBoardPrompt(project, boards[0]).fullPrompt);
+    expect(await secondPrompt.async('string')).toBe(
+      buildBoardPrompt(project, boards[1]).fullPrompt,
+    );
     expect(promptBody).not.toContain('示例角色');
     expect(promptBody).not.toContain('TEMPLATE IP');
-    expect(promptBody).toContain('在哪里');
 
     // Full mode includes project_archive.ipboard.json at root
     const fullZip = await buildSeriesBatchZip(
@@ -481,6 +480,7 @@ describe('AI Services & Asset-Separated IndexedDB Storage', () => {
       false,
     );
     expect(fullZip.zip.files['project_archive.ipboard.json']).toBeDefined();
+    expect(await fullZip.zip.files['01_模板1_prompt.txt'].async('string')).toBe(promptBody);
   });
 
   it('strips user character assets, IP names, and copywriting cleanly when decoupling board for wireframe render', () => {

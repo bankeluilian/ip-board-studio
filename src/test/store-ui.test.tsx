@@ -170,6 +170,7 @@ describe('UI Components Integration', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '样式与提示词' }));
     expect(screen.getByText('复制当前提示词')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /质检/ }));
     expect(screen.getByText('展板交付质检评分')).toBeInTheDocument();
@@ -317,5 +318,11 @@ describe('UI Components Integration', () => {
         screen.queryByText('字体「Custom Missing Face」不在内置清单中'),
       ).not.toBeInTheDocument();
     });
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /提示词/ }), { button: 0 });
+    expect(screen.getByRole('button', { name: '导出 TXT' })).toBeInTheDocument();
+    expect(
+      screen.queryAllByRole('tab', { name: /Midjourney|Flux|结构化 JSON|分模块|负面约束/ }),
+    ).toHaveLength(0);
   });
 });

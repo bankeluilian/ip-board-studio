@@ -162,12 +162,12 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
             {
               icon: Cpu,
               title: 'AI 规划 · 布局 · 提示词',
-              desc: '支持主题模块规划、三种防碰撞自动排版、参考图风格分析与 12 项画布实时提示词编译。',
+              desc: '支持内容规划、自动排版、参考图风格分析和实时自然语言提示词。',
             },
             {
               icon: Download,
               title: '300 DPI 与批量交付',
-              desc: '导出高清 PNG、多页 PDF、可复用 JSON 配置、分模块 TXT 提示词及系列打包 ZIP。',
+              desc: '导出高清 PNG、多页 PDF、可复用 JSON 配置和排版提示词 TXT，支持系列打包。',
             },
           ].map(({ icon: Icon, title, desc }) => (
             <div

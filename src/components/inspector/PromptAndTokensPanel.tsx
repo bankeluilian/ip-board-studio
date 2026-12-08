@@ -3,53 +3,26 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
   exportBoardPromptTxt,
   exportLayoutBlueprintJson,
 } from '@/engine/export';
 import { buildBoardPrompt } from '@/engine/promptBuilder';
 import type { Board } from '@/schemas/board';
-import type { Asset, Project } from '@/schemas/project';
+import type { Project } from '@/schemas/project';
 
 interface PromptAndTokensPanelProps {
   project: Project;
   board: Board;
-  assets: Asset[];
 }
 
-type PromptFormat = 'zh-full' | 'midjourney' | 'flux-sd' | 'structured-json';
-
-export function PromptAndTokensPanel({
-  project,
-  board,
-  assets,
-}: PromptAndTokensPanelProps) {
+export function PromptAndTokensPanel({ project, board }: PromptAndTokensPanelProps) {
   const [section, setSection] = useState<'prompts' | 'tokens' | 'blueprint'>(
     'prompts',
   );
-  const [promptFormat, setPromptFormat] = useState<PromptFormat>('zh-full');
   const [tokenLang, setTokenLang] = useState<'json' | 'css'>('json');
   const [copied, setCopied] = useState<string | null>(null);
 
-  const compiled = useMemo(
-    () => buildBoardPrompt(project, board, assets),
-    [project, board, assets],
-  );
-
-  const activePromptBody =
-    promptFormat === 'zh-full'
-      ? compiled.fullPrompt
-      : promptFormat === 'midjourney'
-        ? compiled.midjourneyPrompt
-        : promptFormat === 'flux-sd'
-          ? compiled.fluxPrompt
-          : compiled.structuredJsonPrompt;
+  const compiled = useMemo(() => buildBoardPrompt(project, board), [project, board]);
 
   const copy = async (key: string, text: string) => {
     await navigator.clipboard.writeText(text);
@@ -87,31 +60,11 @@ export function PromptAndTokensPanel({
         <div className="space-y-3 p-3">
           {section === 'prompts' && (
             <>
-              <div className="space-y-1.5">
-                <label className="text-[12px] font-medium text-[var(--text-secondary)]">
-                  提示词输出格式（实时画布联动）
-                </label>
-                <Select
-                  value={promptFormat}
-                  onValueChange={(v) => setPromptFormat(v as PromptFormat)}
-                >
-                  <SelectTrigger className="h-7 bg-[var(--surface-raised)]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="zh-full">中文版式生图指令（纯排版无 IP 名）</SelectItem>
-                    <SelectItem value="midjourney">Midjourney / Niji 参数版</SelectItem>
-                    <SelectItem value="flux-sd">Flux / SD 区域描述版</SelectItem>
-                    <SelectItem value="structured-json">结构化 JSON Prompt</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
               <div className="flex gap-1.5">
                 <Button
                   size="xs"
                   className="flex-1"
-                  onClick={() => void copy('active-prompt', activePromptBody)}
+                  onClick={() => void copy('active-prompt', compiled.fullPrompt)}
                 >
                   {copied === 'active-prompt' ? (
                     <Check className="h-3 w-3" />
@@ -123,7 +76,7 @@ export function PromptAndTokensPanel({
                 <Button
                   variant="outline"
                   size="xs"
-                  onClick={() => exportBoardPromptTxt(project, board, assets)}
+                  onClick={() => exportBoardPromptTxt(project, board)}
                   title="导出 TXT 文件"
                 >
                   <Download className="h-3 w-3" />
@@ -131,27 +84,9 @@ export function PromptAndTokensPanel({
                 </Button>
               </div>
 
-              <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-2.5 font-mono text-[12px] leading-relaxed text-[var(--text-primary)]">
-                {activePromptBody}
-              </pre>
-
-              <div className="space-y-1 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[12px] font-semibold text-[var(--text-primary)]">
-                    负面约束（Negative）
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => void copy('neg', compiled.negativePrompt)}
-                  >
-                    {copied === 'neg' ? '已复制' : '复制'}
-                  </Button>
-                </div>
-                <p className="font-mono text-[12px] leading-relaxed text-[var(--text-muted)]">
-                  {compiled.negativePrompt}
-                </p>
-              </div>
+              <p className="max-h-72 overflow-y-auto whitespace-pre-wrap break-words rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-2.5 text-[12px] leading-relaxed text-[var(--text-primary)]">
+                {compiled.fullPrompt}
+              </p>
             </>
           )}
 

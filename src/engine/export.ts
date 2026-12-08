@@ -9,7 +9,6 @@ import {
   buildLayoutBlueprint,
   sanitizeLayoutText,
   stripBoardContentForLayout,
-  type CompiledBoardPrompt,
 } from '@/engine/promptBuilder';
 import { ensureBoardFonts } from '@/engine/fontCheck';
 import type { Board } from '@/schemas/board';
@@ -912,28 +911,6 @@ function getDecoupledBoardSlug(
   return safeExportSegment(clean) || fallback;
 }
 
-function formatBoardPromptTxtBody(compiled: CompiledBoardPrompt): string {
-  return [
-    compiled.fullPrompt,
-    '',
-    '========================================',
-    '## Midjourney / Niji 参数版（纯排版指令）',
-    compiled.midjourneyPrompt,
-    '',
-    '========================================',
-    '## Flux / SD 区域描述版（纯排版指令）',
-    compiled.fluxPrompt,
-    '',
-    '========================================',
-    '## 结构化 JSON（纯排版指令）',
-    compiled.structuredJsonPrompt,
-    '',
-    '========================================',
-    '## 负面约束提示词（Negative Prompt）',
-    compiled.negativePrompt,
-  ].join('\n\n');
-}
-
 export async function buildSeriesBatchZip(
   project: Project,
   boards: Board[],
@@ -969,8 +946,8 @@ export async function buildSeriesBatchZip(
       { base64: true },
     );
 
-    const compiled = buildBoardPrompt(project, board, assets);
-    zip.file(`${prefix}_prompt.txt`, formatBoardPromptTxtBody(compiled));
+    const compiled = buildBoardPrompt(project, board);
+    zip.file(`${prefix}_prompt.txt`, compiled.fullPrompt);
     zip.file(`${prefix}.layout.json`, compiled.layoutBlueprintJson);
   }
 
@@ -1032,13 +1009,9 @@ export function exportLayoutBlueprintJson(project: Project, board: Board) {
   triggerBlobDownload(blob, `展板排版蓝图_${boardSlug}.layout.json`);
 }
 
-export function exportBoardPromptTxt(
-  project: Project,
-  board: Board,
-  assets: Asset[] = [],
-) {
-  const compiled = buildBoardPrompt(project, board, assets);
-  const blob = new Blob([formatBoardPromptTxtBody(compiled)], {
+export function exportBoardPromptTxt(project: Project, board: Board) {
+  const { fullPrompt } = buildBoardPrompt(project, board);
+  const blob = new Blob([fullPrompt], {
     type: 'text/plain;charset=utf-8',
   });
   const boardSlug = getDecoupledBoardSlug(project, board);
