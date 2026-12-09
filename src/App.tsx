@@ -13,12 +13,23 @@ import { useProjectStore } from '@/store/projectStore';
 export default function App() {
   const initialized = useProjectStore((s) => s.initialized);
   const initialize = useProjectStore((s) => s.initialize);
+  const hasUnsavedChanges = useProjectStore((s) => s.hasUnsavedChanges);
   const activeRoute = useEditorStore((s) => s.activeRoute);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
 
   useEffect(() => {
     void initialize();
   }, [initialize]);
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const confirmDiscard = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', confirmDiscard);
+    return () => window.removeEventListener('beforeunload', confirmDiscard);
+  }, [hasUnsavedChanges]);
 
   return (
     <TooltipProvider delayDuration={250}>

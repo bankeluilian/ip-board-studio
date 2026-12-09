@@ -8,11 +8,12 @@ import {
   Plus,
   Upload,
 } from 'lucide-react';
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { BoardMiniPreview } from '@/components/editor/BoardMiniPreview';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { parseImportedProjectJson } from '@/engine/export';
+import { createSampleSeriesProject } from '@/modules/presets/samples';
 import { BUILTIN_TEMPLATES } from '@/modules/presets/templates';
 import { useEditorStore } from '@/store/editorStore';
 import { useProjectStore } from '@/store/projectStore';
@@ -25,6 +26,7 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
   const projects = useProjectStore((s) => s.projects);
   const openProject = useProjectStore((s) => s.openProject);
   const createFromTemplate = useProjectStore((s) => s.createFromTemplate);
+  const createSampleProject = useProjectStore((s) => s.createSampleProject);
   const importProjectBundle = useProjectStore((s) => s.importProjectBundle);
 
   const setRoute = useEditorStore((s) => s.setRoute);
@@ -37,12 +39,12 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
     e.target.value = '';
     if (!file) return;
     const { project, assets } = await parseImportedProjectJson(file);
-    await importProjectBundle(project, assets);
+    if (!await importProjectBundle(project, assets)) return;
     clearSelection();
     setRoute('workbench');
   };
 
-  const sampleProject = projects[0];
+  const sampleProject = useMemo(() => createSampleSeriesProject(), []);
   const recentProjects = projects.slice(0, 3);
   const featuredTemplates = BUILTIN_TEMPLATES.slice(0, 4);
 
@@ -117,12 +119,12 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
                   variant="outline"
                   size="sm"
                   onClick={async () => {
-                    await openProject(sampleProject.id);
+                    if (!await createSampleProject()) return;
                     clearSelection();
                     setRoute('workbench');
                   }}
                 >
-                  打开编辑
+                  用示例创建项目
                 </Button>
               </div>
               <div className="mt-3 grid grid-cols-3 gap-2">
@@ -209,7 +211,7 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
                 <div
                   key={proj.id}
                   onClick={async () => {
-                    await openProject(proj.id);
+                    if (!await openProject(proj.id)) return;
                     clearSelection();
                     setRoute('workbench');
                   }}
@@ -293,7 +295,7 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
                   size="sm"
                   className="mt-3 w-full"
                   onClick={async () => {
-                    await createFromTemplate(tpl);
+                    if (!await createFromTemplate(tpl)) return;
                     clearSelection();
                     setRoute('workbench');
                   }}

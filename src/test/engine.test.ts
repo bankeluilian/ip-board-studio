@@ -325,19 +325,21 @@ describe('AI Services & Asset-Separated IndexedDB Storage', () => {
     expect(listAfterDel.some((p) => p.id === copy.id)).toBe(false);
   });
 
-  it('migrates legacy sample and green tea projects in IndexedDB to clean default style without character assets', async () => {
+  it('preserves existing example edits, named template projects, and their artwork at startup', async () => {
     await db.projects.clear();
     await db.assets.clear();
 
-    // Seed a legacy sample project still binding asset_sample_hero + green template demo project
     const legacy = createSampleSeriesProject();
     legacy.id = 'proj_legacy_pre_v2';
     legacy.name = '朱子文化少年 IP「小晦翁」系列展板';
     legacy.masterAssetId = 'asset_sample_hero';
+    const sample = createSampleSeriesProject();
+    sample.theme.backgroundColor = '#21394C';
+    sample.boards[0].backgroundColor = '#21394C';
 
     const oldTeaProj = createProjectFromTemplate(
       BUILTIN_TEMPLATES.find((t) => t.id === 'tpl_guochao_tea_panorama')!,
-      '国潮风 · 新项目',
+      '模板1 · 新项目',
     );
     oldTeaProj.masterAssetId = `${oldTeaProj.id}__asset_tea_hero`;
     oldTeaProj.theme = BUILTIN_THEMES.find((t) => t.id === 'theme_guochao_tea')!;
@@ -346,7 +348,10 @@ describe('AI Services & Asset-Separated IndexedDB Storage', () => {
     if (oldTeaProj.boards[0].modules[0].slots[0].type === 'text') {
       oldTeaProj.boards[0].modules[0].slots[0].text = '茶灵小芽';
     }
-    await db.projects.bulkPut([legacy, oldTeaProj]);
+    const heroImage = oldTeaProj.boards[0].modules.flatMap((mod) => mod.slots)
+      .find((slot) => slot.type === 'image')!;
+    heroImage.assetId = oldTeaProj.masterAssetId;
+    await db.projects.bulkPut([legacy, sample, oldTeaProj]);
     await db.assets.put({
       id: `${oldTeaProj.id}__asset_tea_hero`,
       projectId: oldTeaProj.id,
@@ -360,22 +365,21 @@ describe('AI Services & Asset-Separated IndexedDB Storage', () => {
       createdAt: Date.now(),
     });
 
-    const migrated = await ensureSeededDatabase();
-    expect(migrated).toHaveLength(2);
-    const sampleProj = migrated.find((p) => p.id === 'proj_sample_series')!;
-    expect(sampleProj).toBeDefined();
-    expect(sampleProj.masterAssetId).toBeUndefined();
-    expect(sampleProj.theme.name).toBe('模板样式 1（默认）');
-    expect(await listProjectAssets(sampleProj.id)).toHaveLength(0);
+    const opened = await ensureSeededDatabase();
+    expect(opened).toHaveLength(3);
+    expect(opened.find((p) => p.id === legacy.id)?.name).toBe(legacy.name);
+    const editedSample = opened.find((p) => p.id === sample.id)!;
+    expect(editedSample.boards[0].id).toBe(sample.boards[0].id);
+    expect(editedSample.theme.backgroundColor).toBe('#21394C');
 
-    const upgradedTpl1 = migrated.find((p) => p.id === oldTeaProj.id)!;
-    expect(upgradedTpl1.name).toBe('模板1 · 新项目');
-    expect(upgradedTpl1.theme.name).toBe('模板样式 1（默认）');
-    expect(upgradedTpl1.boards[0].backgroundColor).toBe('#FAF8F4');
-    expect(upgradedTpl1.masterAssetId).toBeUndefined();
-    expect(JSON.stringify(upgradedTpl1)).not.toContain('茶灵小芽');
-    expect(JSON.stringify(upgradedTpl1)).not.toContain('#EEF4E4');
-    expect(await listProjectAssets(upgradedTpl1.id)).toHaveLength(0);
+    const savedTemplate = opened.find((p) => p.id === oldTeaProj.id)!;
+    expect(savedTemplate.boards[0].backgroundColor).toBe('#F5F6EC');
+    expect(savedTemplate.boards[0].modules[0].style.backgroundColor).toBe('#EEF4E4');
+    expect(savedTemplate.masterAssetId).toBe(heroImage.assetId);
+    expect(savedTemplate.boards[0].modules.flatMap((mod) => mod.slots))
+      .toContainEqual(expect.objectContaining({ id: heroImage.id, assetId: heroImage.assetId }));
+    expect(await listProjectAssets(savedTemplate.id))
+      .toContainEqual(expect.objectContaining({ id: heroImage.assetId, isMasterLocked: true }));
   });
 
   it('places cover and sub-cropped images cleanly inside slot clip without Konva crop offsets', () => {

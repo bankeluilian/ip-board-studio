@@ -9,7 +9,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useEditorStore, type AppRoute } from '@/store/editorStore';
-import { useProjectStore } from '@/store/projectStore';
+import { useProjectStore, type SaveStatus } from '@/store/projectStore';
 
 interface TopNavProps {
   onOpenNewProject: () => void;
@@ -34,6 +34,14 @@ const NAV_ITEMS: Array<{
   { id: 'export', label: '导出中心', shortLabel: '导出', icon: Download },
 ];
 
+const SAVE_STATUS_TEXT: Record<SaveStatus, string> = {
+  idle: '等待保存',
+  dirty: '待保存',
+  saving: '保存中',
+  saved: '已保存',
+  error: '保存失败',
+};
+
 /**
  * App chrome.
  *
@@ -46,6 +54,8 @@ export function TopNav({ onOpenNewProject }: TopNavProps) {
   const setRoute = useEditorStore((s) => s.setRoute);
   const currentProject = useProjectStore((s) => s.currentProject);
   const saveStatus = useProjectStore((s) => s.saveStatus);
+  const saveError = useProjectStore((s) => s.saveError);
+  const saveNow = useProjectStore((s) => s.saveNow);
 
   return (
     <>
@@ -121,14 +131,24 @@ export function TopNav({ onOpenNewProject }: TopNavProps) {
               <span className="max-w-[160px] truncate text-[12px] font-medium text-[var(--text-primary)] xl:max-w-[220px]">
                 {currentProject.name}
               </span>
-              <Badge variant={saveStatus === 'dirty' ? 'accent' : 'outline'}>
-                {saveStatus === 'saving'
-                  ? '保存中'
-                  : saveStatus === 'dirty'
-                    ? '待保存'
-                    : '已保存'}
-              </Badge>
+              {saveStatus !== 'error' && (
+                <Badge role="status" variant={saveStatus === 'dirty' ? 'accent' : 'outline'}>
+                  {SAVE_STATUS_TEXT[saveStatus]}
+                </Badge>
+              )}
             </div>
+          )}
+
+          {currentProject && saveStatus === 'error' && (
+            <Button
+              variant="outline"
+              size="xs"
+              className="shrink-0 text-[var(--danger)]"
+              title={saveError ?? undefined}
+              onClick={() => void saveNow()}
+            >
+              保存失败，重试
+            </Button>
           )}
 
           <Button size="sm" onClick={onOpenNewProject} className="shrink-0">

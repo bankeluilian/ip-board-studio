@@ -4,7 +4,6 @@ import {
   Edit2,
   FolderOpen,
   Plus,
-  RotateCcw,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -38,13 +37,14 @@ export function ProjectsPage({ onOpenNewProject }: ProjectsPageProps) {
   const duplicateProject = useProjectStore((s) => s.duplicateProject);
   const deleteProject = useProjectStore((s) => s.deleteProject);
   const importProjectBundle = useProjectStore((s) => s.importProjectBundle);
-  const restoreSampleProject = useProjectStore((s) => s.restoreSampleProject);
+  const createSampleProject = useProjectStore((s) => s.createSampleProject);
 
   const setRoute = useEditorStore((s) => s.setRoute);
   const clearSelection = useEditorStore((s) => s.clearSelection);
 
   const [renaming, setRenaming] = useState<Project | null>(null);
   const [nameInput, setNameInput] = useState('');
+  const [renameError, setRenameError] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<Project | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const importRef = useRef<HTMLInputElement | null>(null);
@@ -56,7 +56,7 @@ export function ProjectsPage({ onOpenNewProject }: ProjectsPageProps) {
     setImportError(null);
     try {
       const { project, assets } = await parseImportedProjectJson(file);
-      await importProjectBundle(project, assets);
+      if (!await importProjectBundle(project, assets)) return;
       clearSelection();
       setRoute('workbench');
     } catch (err) {
@@ -86,14 +86,14 @@ export function ProjectsPage({ onOpenNewProject }: ProjectsPageProps) {
             <Button
               variant="outline"
               onClick={async () => {
-                await restoreSampleProject();
+                if (!await createSampleProject()) return;
                 clearSelection();
                 setRoute('workbench');
               }}
-              title="恢复或更新内置 5 页系列模板示例工程与 22 份矢量素材"
+              title="从内置 5 页展板创建一个可编辑项目"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              重置内置示例
+              <Copy className="h-3.5 w-3.5" />
+              新建示例副本
             </Button>
             <Button
               variant="outline"
@@ -179,7 +179,7 @@ export function ProjectsPage({ onOpenNewProject }: ProjectsPageProps) {
                   <Button
                     size="sm"
                     onClick={async () => {
-                      await openProject(proj.id);
+                      if (!await openProject(proj.id)) return;
                       clearSelection();
                       setRoute('workbench');
                     }}
@@ -207,6 +207,7 @@ export function ProjectsPage({ onOpenNewProject }: ProjectsPageProps) {
                       onClick={() => {
                         setRenaming(proj);
                         setNameInput(proj.name);
+                        setRenameError(false);
                       }}
                     >
                       <Edit2 className="h-3.5 w-3.5" />
@@ -250,8 +251,11 @@ export function ProjectsPage({ onOpenNewProject }: ProjectsPageProps) {
             onSubmit={async (e) => {
               e.preventDefault();
               if (renaming) {
-                await renameProject(renaming.id, nameInput);
-                setRenaming(null);
+                if (await renameProject(renaming.id, nameInput)) {
+                  setRenaming(null);
+                } else {
+                  setRenameError(true);
+                }
               }
             }}
           >
@@ -261,6 +265,9 @@ export function ProjectsPage({ onOpenNewProject }: ProjectsPageProps) {
               autoFocus
               required
             />
+            {renameError && (
+              <p role="alert" className="text-xs text-[var(--danger)]">项目改名未保存，请重试。</p>
+            )}
             <div className="flex justify-end gap-2">
               <Button
                 type="button"

@@ -168,9 +168,8 @@ export function createProjectFromTemplate(
  * Rich 5-board sample project ("模板示例 · 系列展板（模板1-5）")
  * ImageSlots strictly reference Asset IDs stored in IndexedDB `assets` table.
  */
-export function createSampleSeriesProject(): Project {
+export function createSampleSeriesProject(projectId = 'proj_sample_series'): Project {
   const now = Date.now();
-  const projectId = 'proj_sample_series';
   const theme: Theme = {
     ...BUILTIN_THEMES[0],
     id: createId('theme'),

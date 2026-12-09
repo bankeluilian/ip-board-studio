@@ -24,7 +24,8 @@ import { getFontStack } from '@/services/fonts';
 import { saveImportedProjectBundle } from '@/services/storage';
 import { resolveImageSlotUrl } from '@/utils/assetResolver';
 import { computeClippedImagePlacement } from '@/utils/image';
-import { mmToExportPx, mmToStagePx, ptToStagePx } from '@/utils/units';
+import { writePngDpi } from '@/utils/png';
+import { mmToExportPx, mmToStagePx, ptToStagePx, SCREEN_DPI } from '@/utils/units';
 
 async function loadKonvaImagesForBoard(
   board: Board,
@@ -594,12 +595,18 @@ export async function renderBoardToDataUrl(
   const totalHeightMm = renderBoard.heightMm + bleedMm * 2;
   const bleedOffsetPx = mmToStagePx(bleedMm);
 
-  const stageW = mmToStagePx(totalWidthMm);
-  const stageH = mmToStagePx(totalHeightMm);
+  const isPng = mimeType === 'image/png';
+  const logicalWidth = mmToStagePx(totalWidthMm);
+  const targetPxW = mmToExportPx(totalWidthMm, dpi);
+  const pixelRatio = isPng ? dpi / SCREEN_DPI : targetPxW / logicalWidth;
+  // Konva truncates scaled canvas dimensions. Leave half a pixel of headroom
+  // so each PNG axis lands on the independently rounded export size.
+  const stageW = isPng ? (targetPxW + 0.5) / pixelRatio : logicalWidth;
+  const stageH = isPng
+    ? (mmToExportPx(totalHeightMm, dpi) + 0.5) / pixelRatio
+    : mmToStagePx(totalHeightMm);
   const boardWpx = mmToStagePx(renderBoard.widthMm);
   const boardHpx = mmToStagePx(renderBoard.heightMm);
-  const targetPxW = mmToExportPx(totalWidthMm, dpi);
-  const pixelRatio = targetPxW / stageW;
 
   const imageMap = layoutOnly
     ? new Map<string, HTMLImageElement>()
@@ -815,17 +822,21 @@ export function triggerBlobDownload(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-export function dataUrlToBlob(dataUrl: string): Blob {
+function base64ToBytes(base64: string) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+export function dataUrlToBlob(dataUrl: string, pngDpi?: number): Blob {
   const [header, base64] = dataUrl.split(',');
   const mimeMatch = header.match(/data:(.*?);/);
   const mime = mimeMatch ? mimeMatch[1] : 'image/png';
-  const binary = atob(base64);
-  const len = binary.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return new Blob([bytes], { type: mime });
+  const bytes = base64ToBytes(base64);
+  return new Blob([pngDpi === undefined ? bytes : writePngDpi(bytes, pngDpi)], { type: mime });
 }
 
 export async function exportBoardAsPng(
@@ -844,7 +855,7 @@ export async function exportBoardAsPng(
     assets,
     { includeBleed, layoutOnly, project },
   );
-  const blob = dataUrlToBlob(dataUrl);
+  const blob = dataUrlToBlob(dataUrl, dpi);
   const boardSlug = getDecoupledBoardSlug(project, board);
   const safeName = layoutOnly
     ? `展板版式参考_${boardSlug}_${dpi}dpi`
@@ -942,8 +953,7 @@ export async function buildSeriesBatchZip(
     const pngSuffix = layoutOnly ? '版式参考' : `${dpi}dpi`;
     zip.file(
       layoutOnly ? `${prefix}_${pngSuffix}_${dpi}dpi.png` : `${prefix}_${pngSuffix}.png`,
-      base64,
-      { base64: true },
+      writePngDpi(base64ToBytes(base64), dpi),
     );
 
     const compiled = buildBoardPrompt(project, board);

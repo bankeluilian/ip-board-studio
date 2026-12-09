@@ -123,7 +123,7 @@ export function TemplatesPage() {
                   size="sm"
                   className="flex-1"
                   onClick={async () => {
-                    await createFromTemplate(tpl);
+                    if (!await createFromTemplate(tpl)) return;
                     clearSelection();
                     setRoute('workbench');
                   }}
@@ -213,7 +213,7 @@ export function TemplatesPage() {
                     <Button
                       className="flex-1"
                       onClick={async () => {
-                        await createFromTemplate(previewTemplate);
+                        if (!await createFromTemplate(previewTemplate)) return;
                         setPreviewTemplate(null);
                         clearSelection();
                         setRoute('workbench');

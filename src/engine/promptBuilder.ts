@@ -11,6 +11,7 @@ import type {
 } from '@/schemas/module';
 import type { Project } from '@/schemas/project';
 import { roundMm } from '@/utils/units';
+import { MODULE_HEADER_HEIGHT_MM } from './canvas';
 
 export interface CompiledBoardPrompt {
   fullPrompt: string;
@@ -223,11 +224,11 @@ const TEXT_ALIGNMENT_DESCRIPTION: Record<TextAlign, string> = {
   right: '右对齐',
 };
 
-const TITLE_STYLE_DESCRIPTION: Record<HeaderStyle, string> = {
-  bar: '用竖条强调标题',
-  pill: '用色块标签标示标题',
-  underline: '用底线分隔标题和正文',
-  minimal: '使用简洁的纯文字标题',
+const TITLE_STYLE_DESCRIPTION: Record<HeaderStyle, (accentColor: string) => string> = {
+  bar: (accentColor) => `在标题左侧加 ${accentColor} 的竖条`,
+  pill: (accentColor) => `把标题排在 ${accentColor} 的胶囊色块内`,
+  underline: (accentColor) => `用 ${accentColor} 的底线分隔标题和内容`,
+  minimal: () => '使用简洁的纯文字标题',
 };
 
 const DECORATION_DESCRIPTION: Record<DecorativeStyle, string> = {
@@ -237,6 +238,20 @@ const DECORATION_DESCRIPTION: Record<DecorativeStyle, string> = {
   'tech-grid': '用细网格与标尺线组织版面。',
   'guochao-frame': '在版面四周使用国潮细框线。',
 };
+
+function describeModuleHeader(mod: ModuleInstance): string {
+  if (!mod.showHeader) {
+    return '省去区块标题栏，内容从顶部内边距处直接排起。';
+  }
+
+  const { headerStyle, accentColor, titleColor, titleFontFamily, titleFontSizePt } = mod.style;
+  const textColor = headerStyle === 'pill' ? '#FFFFFF' : titleColor;
+  const titleStyle = TITLE_STYLE_DESCRIPTION[headerStyle](accentColor);
+  return (
+    `在区块顶部为外接标题留出 ${MODULE_HEADER_HEIGHT_MM} 毫米高的标题栏，${titleStyle}。` +
+    `标题用 ${titleFontFamily} 加粗，基准字号 ${titleFontSizePt} pt，字色用 ${textColor}。`
+  );
+}
 
 function describeSlots(mod: ModuleInstance, project: Project): string {
   let imageIndex = 0;
@@ -285,6 +300,7 @@ function describeModule(mod: ModuleInstance, board: Board, project: Project): st
   return [
     `将「${getPanelStructuralName(mod, project)}」放在画面${vertical}${horizontal}，距画布左边 ${roundMm(mod.xMm)} 毫米、距顶边 ${roundMm(mod.yMm)} 毫米，宽 ${roundMm(mod.widthMm)} 毫米、高 ${roundMm(mod.heightMm)} 毫米${rotation}。`,
     mod.locked ? '该区块已锁定，请保持位置、尺寸和内部结构。' : '',
+    describeModuleHeader(mod),
     `区块内部采用${INTERNAL_LAYOUT_ZH[mod.internalLayout]}，内边距为 ${mod.internalPaddingMm} 毫米，相邻槽位间隔 ${mod.internalGapMm} 毫米。`,
     overrides.length > 0 ? `这一块${overrides.join('，')}。` : '',
     describeSlots(mod, project),
@@ -439,9 +455,9 @@ export function buildBoardPrompt(project: Project, board: Board): CompiledBoardP
 
   const paragraphs = [
     `请制作一张 IP 设计展板，按「${role}」这一页的结构组织画面。采用${orientation}画幅，成品尺寸为 ${width} × ${height} 毫米，目标精度为 ${board.dpi} DPI，四周留出 ${board.safeMarginMm} 毫米的安全边距。${bleed}`,
-    `画布底色用 ${board.backgroundColor}，卡片底色用 ${theme.surfaceColor}，强调色用 ${theme.accentColor}，主要文字用 ${theme.primaryColor}。${frame}卡片圆角为 ${theme.borderRadiusMm} 毫米。标题用 ${theme.titleFont}，正文用 ${theme.bodyFont}，模块内${TITLE_STYLE_DESCRIPTION[theme.titleStyle]}。${DECORATION_DESCRIPTION[board.decorativeStyle]}`,
+    `画布底色用 ${board.backgroundColor}，卡片底色用 ${theme.surfaceColor}，强调色用 ${theme.accentColor}，主要文字用 ${theme.primaryColor}。${frame}卡片圆角为 ${theme.borderRadiusMm} 毫米。正文用 ${theme.bodyFont}。${DECORATION_DESCRIPTION[board.decorativeStyle]}`,
     board.showBoardHeader
-      ? '在画面顶部预留主副标题位，主标题加粗放大，副标题用较小字号排在下方。'
+      ? `在画面顶部预留主副标题位，主标题用 ${theme.titleFont} 加粗放大，副标题用较小字号排在下方。`
       : '从画面顶部直接开始安排内容区块。',
     '角色以随附的角色参考图为依据，保持头身比例、五官、服饰和用色一致。标题、档案与说明文案留待填入。尚未提供素材的位置保留干净的图文留白。',
     focalModule

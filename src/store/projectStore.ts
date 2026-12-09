@@ -19,6 +19,7 @@ import {
   createBlankBoard,
   createEmptyProject,
   createProjectFromTemplate,
+  createSampleSeriesProject,
 } from '@/modules/presets/samples';
 import {
   applyThemeToBoard,
@@ -43,8 +44,6 @@ import {
   ensureSeededDatabase,
   listCustomTemplates,
   listProjectAssets,
-  listStoredProjects,
-  restoreBuiltInSampleProject,
   saveCustomTemplate,
   saveStoredAsset,
   saveStoredProject,
@@ -69,6 +68,13 @@ interface ProjectSnapshot {
 interface MutationOptions {
   recordHistory?: boolean;
   debounceHistoryMs?: number;
+  projectId?: string;
+}
+
+interface PendingProjectSave {
+  snapshot: Project;
+  timer: ReturnType<typeof setTimeout> | null;
+  writing: Promise<boolean> | null;
 }
 
 interface ProjectStoreState {
@@ -81,18 +87,19 @@ interface ProjectStoreState {
   saveStatus: SaveStatus;
   lastSavedAt: number | null;
   saveError: string | null;
+  hasUnsavedChanges: boolean;
 
   initialize: () => Promise<void>;
-  openProject: (projectId: string) => Promise<void>;
+  openProject: (projectId: string) => Promise<Project | null>;
   createNewProject: (
     name: string,
     themePrompt?: string,
     sizePreset?: BoardSizePreset,
-  ) => Promise<Project>;
-  createFromTemplate: (template: Template, projectName?: string) => Promise<Project>;
-  importProjectBundle: (project: Project, assets: Asset[]) => Promise<Project>;
-  restoreSampleProject: () => Promise<Project>;
-  renameProject: (projectId: string, name: string) => Promise<void>;
+  ) => Promise<Project | null>;
+  createFromTemplate: (template: Template, projectName?: string) => Promise<Project | null>;
+  importProjectBundle: (project: Project, assets: Asset[]) => Promise<Project | null>;
+  createSampleProject: () => Promise<Project | null>;
+  renameProject: (projectId: string, name: string) => Promise<boolean>;
   deleteProject: (projectId: string) => Promise<void>;
   duplicateProject: (projectId: string) => Promise<Project | null>;
   updateProjectMeta: (patch: Partial<Pick<Project, 'name' | 'themePrompt' | 'description'>>) => void;
@@ -172,7 +179,6 @@ interface ProjectStoreState {
   saveNow: () => Promise<void>;
 }
 
-let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let historyCoalesceTimer: ReturnType<typeof setTimeout> | null = null;
 let initPromise: Promise<void> | null = null;
 
@@ -192,12 +198,129 @@ function getActiveBoardFromProject(project: Project | null): Board | null {
 }
 
 export const useProjectStore = create<ProjectStoreState>((set, get) => {
-  const scheduleAutoSave = () => {
-    set({ saveStatus: 'dirty' });
-    if (autoSaveTimer) clearTimeout(autoSaveTimer);
-    autoSaveTimer = setTimeout(() => {
-      void get().saveNow();
+  const pendingSaves = new Map<string, PendingProjectSave>();
+  const deletingProjects = new Set<string>();
+  let activationRequest = 0;
+
+  const clearSaveTimer = (pending: PendingProjectSave) => {
+    if (pending.timer !== null) clearTimeout(pending.timer);
+    pending.timer = null;
+  };
+
+  const flushProjectSave = (projectId: string): Promise<boolean> => {
+    const pending = pendingSaves.get(projectId);
+    if (!pending) return Promise.resolve(true);
+    clearSaveTimer(pending);
+    if (pending.writing) return pending.writing;
+
+    pending.writing = Promise.resolve().then(async () => {
+      // One writer per project prevents an older snapshot overwriting a newer one.
+      while (pendingSaves.get(projectId) === pending) {
+        clearSaveTimer(pending);
+        const snapshot = pending.snapshot;
+        if (get().currentProject?.id === projectId) {
+          set({ saveStatus: 'saving', saveError: null });
+        }
+
+        try {
+          const saved = await saveStoredProject(snapshot);
+          if (pendingSaves.get(projectId) !== pending || pending.snapshot !== snapshot) continue;
+
+          pendingSaves.delete(projectId);
+          set((state) => ({
+            projects: state.projects.map((project) => project === snapshot ? saved : project),
+            hasUnsavedChanges: pendingSaves.size > 0,
+            ...(state.currentProject === snapshot
+              ? { currentProject: saved, saveStatus: 'saved', saveError: null, lastSavedAt: saved.updatedAt }
+              : {}),
+          }));
+          return true;
+        } catch (error) {
+          if (pendingSaves.get(projectId) !== pending || pending.snapshot !== snapshot) continue;
+
+          if (get().currentProject?.id === projectId) {
+            set({
+              saveStatus: 'error',
+              saveError: error instanceof Error ? error.message : '自动保存失败',
+            });
+          }
+          return false;
+        }
+      }
+
+      return false;
+    }).finally(() => {
+      pending.writing = null;
+    });
+
+    return pending.writing;
+  };
+
+  const scheduleAutoSave = (snapshot: Project) => {
+    if (deletingProjects.has(snapshot.id)) return;
+    const pending = pendingSaves.get(snapshot.id) ?? { snapshot, timer: null, writing: null };
+    clearSaveTimer(pending);
+    pending.snapshot = snapshot;
+    pendingSaves.set(snapshot.id, pending);
+    set((state) => ({
+      hasUnsavedChanges: true,
+      ...(state.currentProject?.id === snapshot.id
+        ? { saveStatus: 'dirty', saveError: null }
+        : {}),
+    }));
+    pending.timer = setTimeout(() => {
+      void flushProjectSave(snapshot.id);
     }, 800);
+  };
+
+  const clearHistoryTimer = () => {
+    if (historyCoalesceTimer !== null) clearTimeout(historyCoalesceTimer);
+    historyCoalesceTimer = null;
+  };
+
+  const activateProject = async (projectId: string, assets: Asset[], request: number) => {
+    while (request === activationRequest) {
+      const currentId = get().currentProject?.id;
+      const pendingId = currentId && pendingSaves.has(currentId)
+        ? currentId
+        : pendingSaves.has(projectId) ? projectId : null;
+      if (pendingId) {
+        if (!await flushProjectSave(pendingId)) return null;
+        continue;
+      }
+
+      const project = get().projects.find((item) => item.id === projectId);
+      if (!project || deletingProjects.has(projectId)) return null;
+      clearHistoryTimer();
+      registerAssetsInCache(assets);
+      set({
+        currentProject: project,
+        assets,
+        history: createHistory(takeSnapshot(project)),
+        saveStatus: 'saved',
+        saveError: null,
+        lastSavedAt: project.updatedAt,
+      });
+      return project;
+    }
+
+    return null;
+  };
+
+  const addProjectAndActivate = (project: Project, assets: Asset[], request: number) => {
+    set((state) => ({
+      projects: [project, ...state.projects.filter((item) => item.id !== project.id)],
+    }));
+    return activateProject(project.id, assets, request);
+  };
+
+  const createAndOpenProject = async (makeProject: () => Project) => {
+    const request = ++activationRequest;
+    const currentId = get().currentProject?.id;
+    if (currentId && !await flushProjectSave(currentId)) return null;
+    if (request !== activationRequest) return null;
+    const project = await saveStoredProject(makeProject());
+    return addProjectAndActivate(project, [], request);
   };
 
   const commitProjectMutation = (
@@ -205,40 +328,33 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     opts: MutationOptions = {},
   ) => {
     const { currentProject, projects, history } = get();
-    if (!currentProject) return;
+    const project = opts.projectId
+      ? projects.find((item) => item.id === opts.projectId)
+      : currentProject;
+    if (!project || deletingProjects.has(project.id)) return;
 
-    const recordHistory = opts.recordHistory ?? true;
-    const debounceHistoryMs = opts.debounceHistoryMs ?? 0;
+    const changed = mutator(project);
+    if (changed === project) return;
+    const updated = { ...changed, updatedAt: Date.now() };
+    const nextProjects = projects.map((item) => (item.id === updated.id ? updated : item));
 
-    const updated = {
-      ...mutator(currentProject),
-      updatedAt: Date.now(),
-    };
-
-    const nextProjects = projects.map((p) => (p.id === updated.id ? updated : p));
-
-    if (!recordHistory || !history) {
+    if (currentProject?.id !== project.id) {
+      set({ projects: nextProjects });
+    } else if (opts.recordHistory === false || !history) {
       set({ currentProject: updated, projects: nextProjects });
-      scheduleAutoSave();
-      return;
-    }
-
-    if (debounceHistoryMs > 0) {
+    } else if (opts.debounceHistoryMs) {
       set({ currentProject: updated, projects: nextProjects });
-      if (historyCoalesceTimer) clearTimeout(historyCoalesceTimer);
+      clearHistoryTimer();
       historyCoalesceTimer = setTimeout(() => {
         const latest = get().currentProject;
-        const h = get().history;
-        if (latest && h) {
-          set({ history: pushHistory(h, takeSnapshot(latest)) });
+        const latestHistory = get().history;
+        if (latest?.id === updated.id && latestHistory) {
+          set({ history: pushHistory(latestHistory, takeSnapshot(latest)) });
         }
         historyCoalesceTimer = null;
-      }, debounceHistoryMs);
+      }, opts.debounceHistoryMs);
     } else {
-      if (historyCoalesceTimer) {
-        clearTimeout(historyCoalesceTimer);
-        historyCoalesceTimer = null;
-      }
+      clearHistoryTimer();
       set({
         currentProject: updated,
         projects: nextProjects,
@@ -246,7 +362,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       });
     }
 
-    scheduleAutoSave();
+    scheduleAutoSave(updated);
   };
 
   const mutateActiveBoard = (
@@ -274,6 +390,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     saveStatus: 'idle',
     lastSavedAt: null,
     saveError: null,
+    hasUnsavedChanges: false,
 
     initialize: async () => {
       if (get().initialized) return;
@@ -293,8 +410,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
           assets,
           customTemplates,
           history: first ? createHistory(takeSnapshot(first)) : null,
-          saveStatus: 'saved',
-          lastSavedAt: first?.updatedAt ?? Date.now(),
+          saveStatus: first ? 'saved' : 'idle',
+          lastSavedAt: first?.updatedAt ?? null,
         });
       })();
       try {
@@ -305,102 +422,75 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     openProject: async (projectId) => {
-      const target = get().projects.find((p) => p.id === projectId);
-      if (!target) return;
-      const assets = await listProjectAssets(target.id);
-      registerAssetsInCache(assets);
-      set({
-        currentProject: target,
-        assets,
-        history: createHistory(takeSnapshot(target)),
-        saveStatus: 'saved',
-        lastSavedAt: target.updatedAt,
-      });
+      if (!get().projects.some((project) => project.id === projectId)) return null;
+      const request = ++activationRequest;
+      if (pendingSaves.has(projectId) && !await flushProjectSave(projectId)) return null;
+      const assets = await listProjectAssets(projectId);
+      return activateProject(projectId, assets, request);
     },
 
-    createNewProject: async (name, themePrompt, sizePreset = 'A3_PORTRAIT') => {
-      const project = createEmptyProject(name, themePrompt, sizePreset);
-      await saveStoredProject(project);
-      set((state) => ({
-        projects: [project, ...state.projects],
-        currentProject: project,
-        assets: [],
-        history: createHistory(takeSnapshot(project)),
-        saveStatus: 'saved',
-        lastSavedAt: Date.now(),
-      }));
-      return project;
-    },
+    createNewProject: (name, themePrompt, sizePreset = 'A3_PORTRAIT') =>
+      createAndOpenProject(() => createEmptyProject(name, themePrompt, sizePreset)),
 
-    createFromTemplate: async (template, projectName) => {
-      const project = createProjectFromTemplate(template, projectName);
-      await saveStoredProject(project);
-      set((state) => ({
-        projects: [project, ...state.projects],
-        currentProject: project,
-        assets: [],
-        history: createHistory(takeSnapshot(project)),
-        saveStatus: 'saved',
-        lastSavedAt: Date.now(),
-      }));
-      return project;
-    },
+    createFromTemplate: (template, projectName) =>
+      createAndOpenProject(() => createProjectFromTemplate(template, projectName)),
 
-    importProjectBundle: async (project, assets) => {
-      registerAssetsInCache(assets);
-      set((state) => ({
-        projects: [project, ...state.projects],
-        currentProject: project,
-        assets,
-        history: createHistory(takeSnapshot(project)),
-        saveStatus: 'saved',
-        lastSavedAt: Date.now(),
-      }));
-      return project;
-    },
+    importProjectBundle: (project, assets) =>
+      addProjectAndActivate(project, assets, ++activationRequest),
 
-    restoreSampleProject: async () => {
-      const { project, assets } = await restoreBuiltInSampleProject();
-      const projects = await listStoredProjects();
-      set({
-        projects,
-        currentProject: project,
-        assets,
-        history: createHistory(takeSnapshot(project)),
-        saveStatus: 'saved',
-        lastSavedAt: project.updatedAt,
-      });
-      return project;
-    },
+    createSampleProject: () => createAndOpenProject(() => {
+      const sample = createSampleSeriesProject(createId('proj'));
+      return { ...sample, name: `${sample.name}（副本）`, createdAt: Date.now() };
+    }),
 
     renameProject: async (projectId, name) => {
       const clean = name.trim();
-      if (!clean) return;
-      const target = get().projects.find((p) => p.id === projectId);
-      if (!target) return;
-      const updated = await saveStoredProject({ ...target, name: clean });
-      set((state) => ({
-        projects: state.projects.map((p) => (p.id === projectId ? updated : p)),
-        currentProject:
-          state.currentProject?.id === projectId ? updated : state.currentProject,
-      }));
+      if (!clean) return false;
+      commitProjectMutation((project) => ({ ...project, name: clean }), {
+        projectId,
+        recordHistory: false,
+      });
+      return flushProjectSave(projectId);
     },
 
     deleteProject: async (projectId) => {
-      await deleteStoredProject(projectId);
-      const remaining = get().projects.filter((p) => p.id !== projectId);
-      let nextCurrent = get().currentProject;
-      if (nextCurrent?.id === projectId) {
-        nextCurrent = remaining[0] ?? null;
+      if (deletingProjects.has(projectId)) return;
+      deletingProjects.add(projectId);
+
+      const pending = pendingSaves.get(projectId);
+      if (pending) {
+        clearSaveTimer(pending);
+        pendingSaves.delete(projectId);
       }
-      const assets = nextCurrent ? await listProjectAssets(nextCurrent.id) : [];
-      registerAssetsInCache(assets);
+
+      try {
+        await pending?.writing;
+        await deleteStoredProject(projectId);
+      } catch (error) {
+        deletingProjects.delete(projectId);
+        if (pending) scheduleAutoSave(pending.snapshot);
+        throw error;
+      }
+      deletingProjects.delete(projectId);
+
+      const remaining = get().projects.filter((project) => project.id !== projectId);
+      if (get().currentProject?.id !== projectId) {
+        set({ projects: remaining, hasUnsavedChanges: pendingSaves.size > 0 });
+        return;
+      }
+
+      clearHistoryTimer();
       set({
         projects: remaining,
-        currentProject: nextCurrent,
-        assets,
-        history: nextCurrent ? createHistory(takeSnapshot(nextCurrent)) : null,
+        currentProject: null,
+        assets: [],
+        history: null,
+        saveStatus: 'idle',
+        saveError: null,
+        lastSavedAt: null,
+        hasUnsavedChanges: pendingSaves.size > 0,
       });
+      if (remaining[0]) await get().openProject(remaining[0].id);
     },
 
     duplicateProject: async (projectId) => {
@@ -939,7 +1029,9 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         createdAt: Date.now(),
       };
       await saveStoredAsset(asset);
-      set((state) => ({ assets: [asset, ...state.assets] }));
+      set((state) => state.currentProject?.id === current.id
+        ? { assets: [asset, ...state.assets] }
+        : state);
       return asset;
     },
 
@@ -967,11 +1059,11 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
           nextAssets.push(a);
         }
       }
-      set({ assets: nextAssets });
+      if (get().currentProject?.id === current.id) set({ assets: nextAssets });
       commitProjectMutation((p) => ({
         ...p,
         masterAssetId: assetId,
-      }));
+      }), { projectId: current.id });
     },
 
     extractPaletteFromMaster: async (assetId) => {
@@ -1027,19 +1119,22 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
           ipProfile: nextProfile,
           boards: nextBoards,
         };
-      });
+      }, { projectId: asset.projectId });
     },
 
     removeAsset: async (assetId) => {
+      const projectId = get().currentProject?.id;
       await deleteStoredAsset(assetId);
       set((state) => ({
         assets: state.assets.filter((a) => a.id !== assetId),
       }));
-      const current = get().currentProject;
-      if (current?.masterAssetId === assetId) {
-        commitProjectMutation((p) => ({ ...p, masterAssetId: undefined }), {
-          recordHistory: false,
-        });
+      if (projectId) {
+        commitProjectMutation(
+          (project) => project.masterAssetId === assetId
+            ? { ...project, masterAssetId: undefined }
+            : project,
+          { projectId, recordHistory: false },
+        );
       }
     },
 
@@ -1099,7 +1194,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         currentProject: restored,
         projects: projects.map((p) => (p.id === restored.id ? restored : p)),
       });
-      scheduleAutoSave();
+      scheduleAutoSave(restored);
     },
 
     redo: () => {
@@ -1121,7 +1216,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         currentProject: restored,
         projects: projects.map((p) => (p.id === restored.id ? restored : p)),
       });
-      scheduleAutoSave();
+      scheduleAutoSave(restored);
     },
 
     canUndo: () => {
@@ -1135,26 +1230,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     saveNow: async () => {
-      const current = get().currentProject;
-      if (!current) return;
-      if (autoSaveTimer) {
-        clearTimeout(autoSaveTimer);
-        autoSaveTimer = null;
-      }
-      set({ saveStatus: 'saving', saveError: null });
-      try {
-        const saved = await saveStoredProject(current);
-        set((state) => ({
-          saveStatus: 'saved',
-          lastSavedAt: saved.updatedAt,
-          projects: state.projects.map((p) => (p.id === saved.id ? saved : p)),
-        }));
-      } catch (err) {
-        set({
-          saveStatus: 'error',
-          saveError: err instanceof Error ? err.message : '自动保存失败',
-        });
-      }
+      const project = get().currentProject;
+      if (project) await flushProjectSave(project.id);
     },
   };
 });

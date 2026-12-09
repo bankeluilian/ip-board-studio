@@ -304,7 +304,7 @@ export function ExportPage() {
                           <FileImage className="h-4 w-4 text-[var(--accent)]" />
                           高清 PNG 图片
                         </span>
-                        <Badge variant="accent">300 DPI</Badge>
+                        <Badge variant="accent">{pngDpi} DPI</Badge>
                       </div>
                       <p className="text-[12px] text-[var(--text-muted)]">
                         输出分辨率 {pxW} × {pxH} px（支持切换 150 / 300 DPI 与印刷出血裁切线）。

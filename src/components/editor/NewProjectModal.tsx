@@ -26,6 +26,7 @@ interface NewProjectModalProps {
 
 export function NewProjectModal({ open, onOpenChange }: NewProjectModalProps) {
   const createNewProject = useProjectStore((s) => s.createNewProject);
+  const saveStatus = useProjectStore((s) => s.saveStatus);
   const setRoute = useEditorStore((s) => s.setRoute);
   const clearSelection = useEditorStore((s) => s.clearSelection);
 
@@ -38,11 +39,12 @@ export function NewProjectModal({ open, onOpenChange }: NewProjectModalProps) {
     e.preventDefault();
     setSubmitting(true);
     try {
-      await createNewProject(
+      const project = await createNewProject(
         name.trim() || '未命名 IP 展板项目',
         themePrompt.trim() || '原创 IP 形象设计',
         sizePreset,
       );
+      if (!project) return;
       clearSelection();
       onOpenChange(false);
       setRoute('workbench');
@@ -104,6 +106,11 @@ export function NewProjectModal({ open, onOpenChange }: NewProjectModalProps) {
               </SelectContent>
             </Select>
           </div>
+          {saveStatus === 'error' && (
+            <p role="alert" className="text-xs text-[var(--danger)]">
+              当前项目保存失败，请重试。
+            </p>
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <Button
               type="button"

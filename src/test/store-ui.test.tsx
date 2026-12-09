@@ -22,6 +22,7 @@ describe('Project Store Workflow & Undo/Redo + Series Boards', () => {
   it('creates project, adds/updates/undoes/redoes modules, groups, locks, and syncs global theme', async () => {
     const store = useProjectStore.getState();
     const createdProj = await store.createNewProject('测试文旅 IP', '茶文化少年 IP', 'A3_PORTRAIT');
+    if (!createdProj) throw new Error('Test project creation failed');
     expect(createdProj.boards).toHaveLength(1);
     const initialCount = createdProj.boards[0].modules.length;
 
@@ -108,6 +109,7 @@ describe('UI Components Integration', () => {
     await act(async () => {
       created = await useProjectStore.getState().createFromTemplate(tpl1, '模板1测试');
     });
+    if (!created) throw new Error('Test template creation failed');
     expect(created.masterAssetId).toBeUndefined();
     expect(created.theme.name).toBe('模板样式 1（默认）');
     expect(JSON.stringify(created)).not.toContain('茶灵小芽');
@@ -272,6 +274,7 @@ describe('UI Components Integration', () => {
     const project = await useProjectStore
       .getState()
       .createNewProject('系列字检测试', '茶灵 IP', 'A3_PORTRAIT');
+    if (!project) throw new Error('Test project creation failed');
     const secondBoard = useProjectStore.getState().addBoard({ title: '第二页' });
     expect(secondBoard).not.toBeNull();
     useProjectStore.getState().setActiveBoard(project.boards[0].id);
