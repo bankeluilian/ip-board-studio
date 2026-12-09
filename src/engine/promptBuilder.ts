@@ -1,7 +1,7 @@
-import { getModuleDefinition } from '@/modules';
-import type { Board, DecorativeStyle } from '@/schemas/board';
+import { getModuleDefinition, MODULE_CATALOG } from '@/modules';
+import { BUILTIN_TEMPLATES } from '@/modules/presets/templates';
+import type { Board } from '@/schemas/board';
 import type {
-  HeaderStyle,
   ImageFit,
   InternalLayoutMode,
   MaskShape,
@@ -9,7 +9,7 @@ import type {
   ModuleSlot,
   TextAlign,
 } from '@/schemas/module';
-import type { Project } from '@/schemas/project';
+import type { Asset, Project } from '@/schemas/project';
 import { roundMm } from '@/utils/units';
 import { MODULE_HEADER_HEIGHT_MM } from './canvas';
 
@@ -18,6 +18,10 @@ export interface CompiledBoardPrompt {
   designTokensJson: string;
   designTokensCss: string;
   layoutBlueprintJson: string;
+}
+
+interface BoardPromptOptions {
+  assets?: readonly Asset[];
 }
 
 const INTERNAL_LAYOUT_ZH: Record<InternalLayoutMode, string> = {
@@ -170,8 +174,8 @@ export function stripBoardContentForLayout(
     ...board,
     title: sanitizeLayoutText(board.role || board.title, project, '展板排版'),
     role: sanitizeLayoutText(board.role, project, '展板排版'),
-    headerTitle: '[外接顶栏主标题位]',
-    headerSubtitle: 'EXTERNAL SUBTITLE PLACEHOLDER',
+    headerTitle: '',
+    headerSubtitle: '',
     modules: board.modules.map((mod) => {
       let imageIdx = 0;
       let textIdx = 0;
@@ -187,7 +191,7 @@ export function stripBoardContentForLayout(
               ...slot,
               assetId: undefined,
               imageUrl: undefined,
-              label: `外接图位 · ${role}`,
+              label: role,
               caption: undefined,
             };
           }
@@ -196,7 +200,7 @@ export function stripBoardContentForLayout(
             return {
               ...slot,
               label: role,
-              text: `[外接文案 · ${role}]`,
+              text: '',
               color: '#5A606B',
             };
           }
@@ -224,60 +228,158 @@ const TEXT_ALIGNMENT_DESCRIPTION: Record<TextAlign, string> = {
   right: '右对齐',
 };
 
-const TITLE_STYLE_DESCRIPTION: Record<HeaderStyle, (accentColor: string) => string> = {
-  bar: (accentColor) => `在标题左侧加 ${accentColor} 的竖条`,
-  pill: (accentColor) => `把标题排在 ${accentColor} 的胶囊色块内`,
-  underline: (accentColor) => `用 ${accentColor} 的底线分隔标题和内容`,
-  minimal: () => '使用简洁的纯文字标题',
-};
+const TEMPLATE_COPY = new Set([
+  '01 · IP 基础形象',
+  'IP CHARACTER DESIGN BOARD',
+  'MODULAR VISUAL SPECIFICATION · 01',
+  '示例角色',
+  'TEMPLATE IP',
+  '未命名角色',
+  '原创 IP 角色',
+  'ORIGINAL IP',
+  'IP CHARACTER',
+  'IP 形象设定',
+  'IP 形象设定模板',
+  '文化创意 / 品牌形象大使',
+  'IP 形象展板排版设计',
+  '原创 IP 形象设计',
+  '未命名模板项目',
+  '新 IP 形象展板项目',
+  '未命名 IP 展板项目',
+  '非遗文化 / 原创潮玩吉祥物设计',
+  '以模块化规范系统化呈现 IP 设定与文创应用',
+  '模块化 IP 形象展板标准排版示例',
+  '角色名称 / CHARACTER NAME',
+  '角色定位 / IP 形象设定',
+  'EXPRESSIONS & DYNAMIC POSES',
+  'CULTURAL MERCHANDISE LINEUP',
+  'BRAND & SPATIAL APPLICATIONS',
+  'CULTURAL NARRATIVE & PROCESS',
+  ...MODULE_CATALOG.flatMap((definition) =>
+    definition.slots.flatMap((slot) => slot.type === 'text' ? [slot.text.trim()] : []),
+  ),
+  ...BUILTIN_TEMPLATES.flatMap((template) => [
+    template.description,
+    template.headerTitle,
+    template.headerSubtitle,
+    ...template.modules.flatMap((mod) =>
+      mod.slots.flatMap((slot) => slot.type === 'text' ? [slot.text.trim()] : []),
+    ),
+  ]),
+]);
 
-const DECORATION_DESCRIPTION: Record<DecorativeStyle, string> = {
-  none: '留出干净的背景和页边。',
-  'corner-ticks': '在版面角部使用细定位线。',
-  'editorial-lines': '用杂志式细线划分区域。',
-  'tech-grid': '用细网格与标尺线组织版面。',
-  'guochao-frame': '在版面四周使用国潮细框线。',
-};
+function providedCopy(value: string | undefined): string | undefined {
+  const text = value?.trim();
+  if (!text || TEMPLATE_COPY.has(text)) return undefined;
+  if (/^(?:\[外接|请双击编辑|IP 展板模板系列[:：]|TEMPLATE \d|(?:MODULAR SERIES · )?BOARD 0[1-5] ·|EXTERNAL SUBTITLE PLACEHOLDER)/iu.test(text)) {
+    return undefined;
+  }
+  if (/^(?:待填写|待补充|占位文案|标题占位|预留文案|外接文案\s*[·・：:]\s*(?:主标题|副标题)|SUBTITLE)$/iu.test(text)) {
+    return undefined;
+  }
+  return text;
+}
 
-function describeModuleHeader(mod: ModuleInstance): string {
+function describeGenerationBrief(project: Project, assets: ReadonlyMap<string, Asset>): string {
+  const theme = providedCopy(project.themePrompt);
+  const { characterName, englishName, identity, tagline } = project.ipProfile;
+  const facts = [
+    [theme, '项目主题'],
+    [providedCopy(characterName), '角色中文名'],
+    [providedCopy(englishName), '角色英文名'],
+    [providedCopy(identity), '角色身份'],
+    [providedCopy(tagline), '角色标语'],
+  ].flatMap(([value, label]) => value ? [`${label}沿用「${value}」。`] : []);
+
+  const characterImages = project.boards.flatMap((board) =>
+    board.modules
+      .filter((mod) => mod.visible && mod.category === 'character')
+      .flatMap((mod) => mod.slots.filter((slot) => slot.type === 'image')),
+  );
+  const master = (project.masterAssetId ? assets.get(project.masterAssetId) : undefined) ??
+    [...assets.values()].find((asset) => asset.isMasterLocked || asset.category === 'master') ??
+    characterImages.map((slot) => slot.assetId ? assets.get(slot.assetId) : undefined)
+      .find((asset) => asset !== undefined);
+  const consistent = '主视觉、三视图、表情、动作和文创应用沿用同一个角色，统一体型、服饰、标志道具和主色。';
+
+  if (master) {
+    return [...facts, `以随附的「${master.name}」作为整套展板的角色母版，保留该角色的五官、体型、服饰、标志性配件和配色。`, consistent].join('');
+  }
+
+  if (characterImages.some((slot) => slot.imageUrl)) {
+    return [...facts, '沿用本次提供的角色参考图，保留角色的造型和识别特征。', consistent].join('');
+  }
+
+  const hasCopy = project.boards.some((board) =>
+    (board.showBoardHeader && Boolean(providedCopy(board.headerTitle) || providedCopy(board.headerSubtitle))) ||
+    board.modules.some((mod) => mod.visible && mod.slots.some((slot) =>
+      slot.type === 'text' && Boolean(providedCopy(slot.text)),
+    )),
+  );
+  if (facts.length > 0 || hasCopy) {
+    return [...facts, '缺少角色参考图时，根据已有主题和角色资料设计统一的原创形象，按照已有名称和文案延展。', consistent].join('');
+  }
+
+  return `角色图和角色设定都缺失时，自行创作一个原创 IP 角色，确定角色名称、身份、外观和设定故事，再根据角色设定写齐缺少的展板文案。${consistent}`;
+}
+
+function describeModuleHeader(mod: ModuleInstance, name: string): string {
   if (!mod.showHeader) {
     return '省去区块标题栏，内容从顶部内边距处直接排起。';
   }
 
-  const { headerStyle, accentColor, titleColor, titleFontFamily, titleFontSizePt } = mod.style;
-  const textColor = headerStyle === 'pill' ? '#FFFFFF' : titleColor;
-  const titleStyle = TITLE_STYLE_DESCRIPTION[headerStyle](accentColor);
-  return (
-    `在区块顶部为外接标题留出 ${MODULE_HEADER_HEIGHT_MM} 毫米高的标题栏，${titleStyle}。` +
-    `标题用 ${titleFontFamily} 加粗，基准字号 ${titleFontSizePt} pt，字色用 ${textColor}。`
-  );
+  return `在区块顶部使用 ${MODULE_HEADER_HEIGHT_MM} 毫米高的标题栏，写入「${name}」。`;
 }
 
-function describeSlots(mod: ModuleInstance, project: Project): string {
+function describeSlots(
+  mod: ModuleInstance,
+  project: Project,
+  assets: ReadonlyMap<string, Asset>,
+): string {
   let imageIndex = 0;
   let textIndex = 0;
+  let swatchIndex = 0;
 
   return mod.slots
     .map((slot) => {
       if (slot.type === 'image') {
         const role = getGenericImageSlotRole(mod, slot, imageIndex++, project);
-        const label = mod.showSlotLabels ? '，并留出短标签的位置' : '';
-        return `为「${role}」预留${MASK_SHAPE_ZH[slot.maskShape]}图位，${IMAGE_FIT_DESCRIPTION[slot.fit]}${label}。`;
+        const mask = MASK_SHAPE_ZH[slot.maskShape];
+        const fit = IMAGE_FIT_DESCRIPTION[slot.fit];
+        const bound = slot.assetId ? assets.get(slot.assetId) : undefined;
+        const image = bound
+          ? `直接使用随附图片「${bound.name}」，保留原图主体`
+          : slot.imageUrl
+            ? '沿用本次提供的该图位素材'
+            : '按图位用途生成完整图像，涉及角色时沿用本系列角色';
+        const caption = providedCopy(slot.caption);
+        const label = mod.showSlotLabels
+          ? caption ? `，短标签原样写「${caption}」` : '，配上与画面内容一致的短标签'
+          : '';
+        return `「${role}」使用${mask}图位，${image}，${fit}${label}。`;
       }
 
       if (slot.type === 'text') {
         const role = getGenericTextSlotRole(mod, slot, textIndex++, project);
-        return `为「${role}」预留${TEXT_ALIGNMENT_DESCRIPTION[slot.align]}的文字区，字号为 ${slot.fontSizePt} pt、字重为 ${slot.fontWeight}、行高为 ${slot.lineHeight}。`;
+        const alignment = TEXT_ALIGNMENT_DESCRIPTION[slot.align];
+        const copy = providedCopy(slot.text);
+        return copy
+          ? `为「${role}」原样排入「${copy}」，${alignment}。`
+          : `为「${role}」补写符合主题和角色设定的简短文案，${alignment}。`;
       }
 
-      const printColor = slot.cmyk ? `，印刷色值为 ${slot.cmyk}` : '';
-      const ratio = slot.ratioPct ? `，占比 ${slot.ratioPct}%` : '';
-      return `使用 ${slot.hex} 色卡${printColor}${ratio}。`;
+      swatchIndex += 1;
+      return `在第 ${swatchIndex} 个色卡位展示本套配色中的对应颜色，标注实际色值和用色比例。`;
     })
     .join('');
 }
 
-function describeModule(mod: ModuleInstance, board: Board, project: Project): string {
+function describeModule(
+  mod: ModuleInstance,
+  board: Board,
+  project: Project,
+  assets: ReadonlyMap<string, Asset>,
+): string {
   const centerX = mod.xMm + mod.widthMm / 2;
   const centerY = mod.yMm + mod.heightMm / 2;
   const horizontal =
@@ -285,26 +387,14 @@ function describeModule(mod: ModuleInstance, board: Board, project: Project): st
   const vertical =
     centerY < board.heightMm * 0.34 ? '上部' : centerY > board.heightMm * 0.66 ? '下部' : '中部';
   const rotation = mod.rotation ? `，旋转 ${roundMm(mod.rotation)}°` : '';
-  const { style } = mod;
-  const { theme } = project;
-  const overrides = [
-    style.backgroundColor !== theme.surfaceColor
-      ? (style.backgroundColor === 'transparent' ? '卡片底透明' : `卡片底用 ${style.backgroundColor}`)
-      : '',
-    style.borderColor !== theme.borderColor || style.borderWidthMm !== theme.borderWidthMm
-      ? (style.borderWidthMm ? `边框用 ${style.borderColor}，线宽 ${style.borderWidthMm} 毫米` : '采用无边框样式')
-      : '',
-    style.borderRadiusMm !== theme.borderRadiusMm ? `圆角半径 ${style.borderRadiusMm} 毫米` : '',
-  ].filter(Boolean);
+  const name = mod.name.trim() || getPanelStructuralName(mod, project);
 
   return [
-    `将「${getPanelStructuralName(mod, project)}」放在画面${vertical}${horizontal}，距画布左边 ${roundMm(mod.xMm)} 毫米、距顶边 ${roundMm(mod.yMm)} 毫米，宽 ${roundMm(mod.widthMm)} 毫米、高 ${roundMm(mod.heightMm)} 毫米${rotation}。`,
+    `将「${name}」放在画面${vertical}${horizontal}，距画布左边 ${roundMm(mod.xMm)} 毫米、距顶边 ${roundMm(mod.yMm)} 毫米，宽 ${roundMm(mod.widthMm)} 毫米、高 ${roundMm(mod.heightMm)} 毫米${rotation}。`,
     mod.locked ? '该区块已锁定，请保持位置、尺寸和内部结构。' : '',
-    describeModuleHeader(mod),
+    describeModuleHeader(mod, name),
     `区块内部采用${INTERNAL_LAYOUT_ZH[mod.internalLayout]}，内边距为 ${mod.internalPaddingMm} 毫米，相邻槽位间隔 ${mod.internalGapMm} 毫米。`,
-    overrides.length > 0 ? `这一块${overrides.join('，')}。` : '',
-    describeSlots(mod, project),
-    getModuleDefinition(mod.definitionId)?.promptHint ?? '',
+    describeSlots(mod, project, assets),
   ].join('');
 }
 
@@ -430,7 +520,14 @@ export function buildLayoutBlueprint(project: Project, board: Board) {
   return JSON.stringify(blueprint, null, 2);
 }
 
-export function buildBoardPrompt(project: Project, board: Board): CompiledBoardPrompt {
+export function buildBoardPrompt(
+  project: Project,
+  board: Board,
+  options: BoardPromptOptions = {},
+): CompiledBoardPrompt {
+  const assets = new Map((options.assets ?? [])
+    .filter((asset) => asset.projectId === project.id)
+    .map((asset) => [asset.id, asset]));
   const modules = board.modules
     .filter((mod) => mod.visible)
     .sort((a, b) => a.yMm - b.yMm || a.xMm - b.xMm || a.zIndex - b.zIndex);
@@ -442,29 +539,38 @@ export function buildBoardPrompt(project: Project, board: Board): CompiledBoardP
         : largest;
     }, undefined);
 
-  const { theme } = project;
   const width = roundMm(board.widthMm);
   const height = roundMm(board.heightMm);
   const orientation =
     board.widthMm === board.heightMm ? '方形' : board.widthMm > board.heightMm ? '横版' : '竖版';
-  const role = sanitizeLayoutText(board.role, project, '角色展示');
   const bleed = board.bleedMm > 0 ? `印刷时每边另留 ${board.bleedMm} 毫米出血。` : '';
-  const frame = theme.borderWidthMm > 0
-    ? `卡片边框用 ${theme.borderColor}，线宽 ${theme.borderWidthMm} 毫米。`
-    : '卡片采用无边框样式。';
+  const outputSize = `采用${orientation}画幅，成品尺寸为 ${width} × ${height} 毫米，目标精度为 ${board.dpi} DPI，四周留出 ${board.safeMarginMm} 毫米的安全边距。${bleed}`;
+  const opening = [
+    '请生成一张图文齐备、可直接交付的完整 IP 设计展板图片。',
+    '严格按随本提示词上传的展板模板图排版，保持模板的标题区、分区数量和顺序、图文槽位、相对位置、大小比例、对齐和留白。',
+    '下文的坐标与槽位说明用于补充参考，版式有出入时以模板图为准。只提供文字提示时，严格按下文的坐标、网格和槽位排版。',
+    outputSize,
+  ].join('');
+  const title = providedCopy(board.headerTitle);
+  const subtitle = providedCopy(board.headerSubtitle);
+  const boardHeading = [
+    title ? `主标题原样写「${title}」。` : '用角色名称和本页用途拟写主标题。',
+    subtitle ? `副标题原样写「${subtitle}」。` : '补写一行说明本页用途的简短副标题。',
+  ].join('');
 
   const paragraphs = [
-    `请制作一张 IP 设计展板，按「${role}」这一页的结构组织画面。采用${orientation}画幅，成品尺寸为 ${width} × ${height} 毫米，目标精度为 ${board.dpi} DPI，四周留出 ${board.safeMarginMm} 毫米的安全边距。${bleed}`,
-    `画布底色用 ${board.backgroundColor}，卡片底色用 ${theme.surfaceColor}，强调色用 ${theme.accentColor}，主要文字用 ${theme.primaryColor}。${frame}卡片圆角为 ${theme.borderRadiusMm} 毫米。正文用 ${theme.bodyFont}。${DECORATION_DESCRIPTION[board.decorativeStyle]}`,
+    opening,
+    '角色外观以随附的角色参考图为准。按用户给出的主题、角色要求和图文素材制作，已有文案原样排入。补齐缺失的图像和文案，为每个缺字位置创作可直接上板的简体中文文案。标题区填写实际主副标题，缺少标题时根据角色名与本页用途拟写。模板中的示例图文和占位标记仅用于定位。',
+    describeGenerationBrief(project, assets),
+    '根据主题和已有角色素材自行设计配色、字体、插画风格和装饰，让整套展板的视觉语言统一。',
     board.showBoardHeader
-      ? `在画面顶部预留主副标题位，主标题用 ${theme.titleFont} 加粗放大，副标题用较小字号排在下方。`
+      ? `在画面顶部安排主副标题，突出主标题，副标题排在下方。${boardHeading}`
       : '从画面顶部直接开始安排内容区块。',
-    '角色以随附的角色参考图为依据，保持头身比例、五官、服饰和用色一致。标题、档案与说明文案留待填入。尚未提供素材的位置保留干净的图文留白。',
     focalModule
       ? `以「${getPanelStructuralName(focalModule, project)}」作为视觉焦点，按以下位置安排各区块。`
-      : '在画面中保留完整的留白，方便后续加入图文区块。',
-    ...modules.map((mod) => describeModule(mod, board, project)),
-    '请保持区块彼此分开、边界清楚，图像清晰并留在版面安全区内。角色关键部位应完整可见，画面避免出现乱码、水印和无关装饰。',
+      : '以角色主视觉为核心安排清晰的标题、角色档案和色卡。',
+    ...modules.map((mod) => describeModule(mod, board, project, assets)),
+    '逐区完成规定的图文内容，保持分区对齐和边界清楚。图中的动作、表情、视角和相应短标签一致，角色关键部位完整可见。成品文字清晰易读，坐标、占位词和说明指令留在稿外。',
   ];
 
   const { designTokensJson, designTokensCss } = buildThemeDesignTokens(project, board);

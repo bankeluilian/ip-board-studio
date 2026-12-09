@@ -302,12 +302,15 @@ describe('UI Components Integration', () => {
     render(<ExportPage />);
 
     expect(
-      screen.getByRole('button', { name: '纯版式参考（无 IP 名与形象）' }),
-    ).toBeInTheDocument();
-    expect(screen.getByText('纯版式参考线框预览')).toBeInTheDocument();
+      screen.getByRole('button', { name: '灰度排版参考图' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '下载参考图 PNG' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '复制提示词' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '导出 TXT' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '完整画布成品' }));
-    expect(screen.getByText('实际输出画面预览')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '当前画布' }));
+    expect(screen.getByRole('button', { name: '当前画布' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '下载画布 PNG' })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(
@@ -322,8 +325,8 @@ describe('UI Components Integration', () => {
       ).not.toBeInTheDocument();
     });
 
-    fireEvent.mouseDown(screen.getByRole('tab', { name: /提示词/ }), { button: 0 });
     expect(screen.getByRole('button', { name: '导出 TXT' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '复制提示词' })).toBeInTheDocument();
     expect(
       screen.queryAllByRole('tab', { name: /Midjourney|Flux|结构化 JSON|分模块|负面约束/ }),
     ).toHaveLength(0);

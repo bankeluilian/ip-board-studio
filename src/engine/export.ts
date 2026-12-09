@@ -27,6 +27,8 @@ import { computeClippedImagePlacement } from '@/utils/image';
 import { writePngDpi } from '@/utils/png';
 import { mmToExportPx, mmToStagePx, ptToStagePx, SCREEN_DPI } from '@/utils/units';
 
+const WIREFRAME_SLOT_STYLE = { fill: '#F2F2F2', stroke: '#BABABA', strokeWidth: 0.8 };
+
 async function loadKonvaImagesForBoard(
   board: Board,
   assets: Asset[],
@@ -122,7 +124,7 @@ function addImageSlotToGroup(
       y: 0,
       width: sw,
       height: sh,
-      fill: '#F4F2ED',
+      fill: layoutOnly ? WIREFRAME_SLOT_STYLE.fill : '#F4F2ED',
     }),
   );
 
@@ -166,7 +168,7 @@ function addImageSlotToGroup(
       }),
     );
     slotGroup.add(imageClipGroup);
-  } else {
+  } else if (!layoutOnly) {
     if (sw > 24 && sh > 24) {
       slotGroup.add(
         new Konva.Line({
@@ -185,9 +187,6 @@ function addImageSlotToGroup(
         }),
       );
     }
-    const labelSize = layoutOnly
-      ? Math.min(9, Math.max(6.2, Math.min(sw, sh) * 0.13))
-      : 9.5;
     slotGroup.add(
       new Konva.Text({
         x: 4,
@@ -195,7 +194,7 @@ function addImageSlotToGroup(
         width: Math.max(12, sw - 8),
         height: Math.max(12, sh - 8),
         text: slot.label,
-        fontSize: labelSize,
+        fontSize: 9.5,
         fontFamily: getFontStack(mod.style.titleFontFamily),
         fill: '#5F646D',
         align: 'center',
@@ -215,7 +214,9 @@ function addImageSlotToGroup(
         x: sx + sw / 2,
         y: sy + sh / 2,
         radius: r,
-        stroke: slot.maskShape === 'badge-pin' ? '#C99E52' : '#D2CFC7',
+        stroke: layoutOnly
+          ? WIREFRAME_SLOT_STYLE.stroke
+          : slot.maskShape === 'badge-pin' ? '#C99E52' : '#D2CFC7',
         strokeWidth: slot.maskShape === 'badge-pin' ? 2.2 : 1,
         listening: false,
       }),
@@ -228,7 +229,7 @@ function addImageSlotToGroup(
         width: Math.max(8, sw - 6),
         height: Math.max(8, sh - 8),
         cornerRadius: 12,
-        stroke: '#C8C5BD',
+        stroke: layoutOnly ? WIREFRAME_SLOT_STYLE.stroke : '#C8C5BD',
         strokeWidth: 1.2,
         listening: false,
       }),
@@ -238,8 +239,8 @@ function addImageSlotToGroup(
         x: sx + sw / 2,
         y: sy + 9,
         radius: 3.5,
-        fill: '#FAF8F4',
-        stroke: '#C99E52',
+        fill: layoutOnly ? '#FFFFFF' : '#FAF8F4',
+        stroke: layoutOnly ? WIREFRAME_SLOT_STYLE.stroke : '#C99E52',
         strokeWidth: 1.5,
         listening: false,
       }),
@@ -251,7 +252,7 @@ function addImageSlotToGroup(
         y: sy,
         width: sw,
         height: sh,
-        stroke: '#E3E0D8',
+        stroke: layoutOnly ? WIREFRAME_SLOT_STYLE.stroke : '#E3E0D8',
         strokeWidth: 0.8,
         cornerRadius: slot.maskShape === 'rounded' ? 8 : 3,
         listening: false,
@@ -310,7 +311,7 @@ function addModuleToLayer(
     width: w,
     height: h,
     rotation: mod.rotation,
-    opacity: mod.style.opacity,
+    opacity: layoutOnly ? 1 : mod.style.opacity,
   });
 
   const radiusPx = mmToStagePx(mod.style.borderRadiusMm);
@@ -322,11 +323,11 @@ function addModuleToLayer(
       y: 0,
       width: w,
       height: h,
-      fill: mod.style.backgroundColor,
-      stroke: mod.style.borderColor,
-      strokeWidth: borderPx,
+      fill: layoutOnly ? '#FFFFFF' : mod.style.backgroundColor,
+      stroke: layoutOnly ? WIREFRAME_SLOT_STYLE.stroke : mod.style.borderColor,
+      strokeWidth: layoutOnly ? 1.2 : borderPx,
       cornerRadius: radiusPx,
-      shadowEnabled: mod.style.shadowEnabled,
+      shadowEnabled: !layoutOnly && mod.style.shadowEnabled,
       shadowColor: '#000000',
       shadowBlur: mod.style.shadowBlur,
       shadowOpacity: mod.style.shadowOpacity,
@@ -349,7 +350,18 @@ function addModuleToLayer(
     const titleSizePx = ptToStagePx(mod.style.titleFontSizePt);
     const titleY = padPx + 1;
 
-    if (mod.style.headerStyle === 'bar') {
+    if (layoutOnly) {
+      contentGroup.add(
+        new Konva.Rect({
+          x: padPx,
+          y: titleY,
+          width: Math.max(0, w - padPx * 2),
+          height: Math.max(0, headerHPx - 4),
+          ...WIREFRAME_SLOT_STYLE,
+          cornerRadius: 2,
+        }),
+      );
+    } else if (mod.style.headerStyle === 'bar') {
       contentGroup.add(
         new Konva.Rect({
           x: padPx,
@@ -466,15 +478,14 @@ function addModuleToLayer(
             y: sy,
             width: sw,
             height: Math.max(10, sh),
-            fill: 'rgba(255,255,255,0.68)',
-            stroke: '#D2D6DC',
-            strokeWidth: 0.7,
+            ...WIREFRAME_SLOT_STYLE,
             dash: [3, 3],
             cornerRadius: 2,
           }),
         );
+        continue;
       }
-      if (!layoutOnly && mod.showSlotLabels) {
+      if (mod.showSlotLabels) {
         contentGroup.add(
           new Konva.Text({
             x: sx,
@@ -516,12 +527,13 @@ function addModuleToLayer(
           y: sy,
           width: sw,
           height: chipH,
-          fill: slot.hex,
-          stroke: 'rgba(0,0,0,0.08)',
+          fill: layoutOnly ? WIREFRAME_SLOT_STYLE.fill : slot.hex,
+          stroke: layoutOnly ? WIREFRAME_SLOT_STYLE.stroke : 'rgba(0,0,0,0.08)',
           strokeWidth: 0.7,
           cornerRadius: 3,
         }),
       );
+      if (layoutOnly) continue;
       const lines = [
         `${slot.name}${slot.ratioPct ? ` ${slot.ratioPct}%` : ''}`,
         slot.hex,
@@ -544,7 +556,7 @@ function addModuleToLayer(
   }
 
   // Render proportional color ratio bar beneath swatches
-  if (hasSwatches) {
+  if (hasSwatches && !layoutOnly) {
     const first = swatchRects[0];
     const last = swatchRects[swatchRects.length - 1];
     const barX = mmToStagePx(first.xMm);
@@ -613,7 +625,7 @@ export async function renderBoardToDataUrl(
     : await loadKonvaImagesForBoard(renderBoard, renderAssets);
   // Fonts must be ready before any Konva text is rasterised, otherwise the
   // export silently falls back to whatever the browser has.
-  await ensureBoardFonts(renderBoard, theme);
+  if (!layoutOnly) await ensureBoardFonts(renderBoard, theme);
   const container = document.createElement('div');
   container.style.position = 'fixed';
   container.style.left = '-99999px';
@@ -641,14 +653,15 @@ export async function renderBoardToDataUrl(
         y: 0,
         width: stageW,
         height: stageH,
-        fill: renderBoard.backgroundColor,
+        fill: layoutOnly ? '#FFFFFF' : renderBoard.backgroundColor,
       }),
     );
 
     const marginPx = mmToStagePx(renderBoard.safeMarginMm);
+    const decorativeStyle = layoutOnly ? 'none' : renderBoard.decorativeStyle;
 
     // Decorative 1:1 parity
-    if (renderBoard.decorativeStyle === 'guochao-frame') {
+    if (decorativeStyle === 'guochao-frame') {
       layer.add(
         new Konva.Rect({
           x: bleedOffsetPx + marginPx * 0.5,
@@ -660,7 +673,7 @@ export async function renderBoardToDataUrl(
           opacity: 0.45,
         }),
       );
-    } else if (renderBoard.decorativeStyle === 'corner-ticks') {
+    } else if (decorativeStyle === 'corner-ticks') {
       const x0 = bleedOffsetPx + marginPx;
       const y0 = bleedOffsetPx + marginPx;
       const x1 = bleedOffsetPx + boardWpx - marginPx;
@@ -690,7 +703,7 @@ export async function renderBoardToDataUrl(
           }),
         );
       }
-    } else if (renderBoard.decorativeStyle === 'tech-grid') {
+    } else if (decorativeStyle === 'tech-grid') {
       const step = mmToStagePx(20);
       for (let gx = step; gx < boardWpx; gx += step) {
         layer.add(
@@ -712,7 +725,7 @@ export async function renderBoardToDataUrl(
       }
     }
 
-    if (renderBoard.decorativeStyle === 'editorial-lines' && renderBoard.showBoardHeader) {
+    if (decorativeStyle === 'editorial-lines' && renderBoard.showBoardHeader) {
       layer.add(
         new Konva.Line({
           points: [
@@ -727,7 +740,28 @@ export async function renderBoardToDataUrl(
       );
     }
 
-    if (renderBoard.showBoardHeader) {
+    if (layoutOnly && renderBoard.showBoardHeader) {
+      const x = bleedOffsetPx + marginPx + mmToStagePx(1.5);
+      const width = Math.max(0, boardWpx - marginPx * 2 - mmToStagePx(3));
+      layer.add(
+        new Konva.Rect({
+          x,
+          y: bleedOffsetPx + marginPx + mmToStagePx(1.8),
+          width,
+          height: mmToStagePx(5.2),
+          ...WIREFRAME_SLOT_STYLE,
+          cornerRadius: 2,
+        }),
+        new Konva.Rect({
+          x,
+          y: bleedOffsetPx + marginPx + mmToStagePx(8.2),
+          width: width * 0.65,
+          height: mmToStagePx(3.5),
+          ...WIREFRAME_SLOT_STYLE,
+          cornerRadius: 2,
+        }),
+      );
+    } else if (renderBoard.showBoardHeader) {
       layer.add(
         new Konva.Text({
           x: bleedOffsetPx + marginPx + mmToStagePx(1.5),
@@ -934,9 +968,8 @@ export async function buildSeriesBatchZip(
   const JSZip = (await import('jszip')).default;
   const zip = new JSZip();
 
-  // Keep all exported artifacts flat at ZIP root so extracting the archive
-  // produces only a single top-level folder without nested subfolders, and keep
-  // decoupled layout packages free of IP names, character imagery, or backup data.
+  // Keep all files at the ZIP root. The image mode affects the rendered PNG
+  // and project backup, while the prompt always uses the supplied project content.
   for (let i = 0; i < boards.length; i++) {
     const board = boards[i];
     const dataUrl = await renderBoard(
@@ -956,7 +989,7 @@ export async function buildSeriesBatchZip(
       writePngDpi(base64ToBytes(base64), dpi),
     );
 
-    const compiled = buildBoardPrompt(project, board);
+    const compiled = buildBoardPrompt(project, board, { assets });
     zip.file(`${prefix}_prompt.txt`, compiled.fullPrompt);
     zip.file(`${prefix}.layout.json`, compiled.layoutBlueprintJson);
   }
@@ -1019,13 +1052,13 @@ export function exportLayoutBlueprintJson(project: Project, board: Board) {
   triggerBlobDownload(blob, `展板排版蓝图_${boardSlug}.layout.json`);
 }
 
-export function exportBoardPromptTxt(project: Project, board: Board) {
-  const { fullPrompt } = buildBoardPrompt(project, board);
+export function exportBoardPromptTxt(project: Project, board: Board, assets: Asset[] = []) {
+  const { fullPrompt } = buildBoardPrompt(project, board, { assets });
   const blob = new Blob([fullPrompt], {
     type: 'text/plain;charset=utf-8',
   });
   const boardSlug = getDecoupledBoardSlug(project, board);
-  triggerBlobDownload(blob, `展板排版提示词_${boardSlug}.txt`);
+  triggerBlobDownload(blob, `展板生成提示词_${boardSlug}.txt`);
 }
 
 export async function parseImportedProjectJson(

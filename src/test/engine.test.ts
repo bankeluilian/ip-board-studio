@@ -208,7 +208,7 @@ describe('Alignment, History, Layout Prompt Builder & QA', () => {
     expect(h.present.count).toBe(3);
   });
 
-  it('describes the visible layout in natural language while leaving the IP and copy external', () => {
+  it('uses visible layout constraints to request a finished board without sample content', () => {
     const project = createSampleSeriesProject();
     const board = project.boards[0];
     board.modules[0] = {
@@ -226,7 +226,7 @@ describe('Alignment, History, Layout Prompt Builder & QA', () => {
     expect(compiled.fullPrompt).toContain('距画布左边 15 毫米、距顶边 35 毫米');
     expect(compiled.fullPrompt).toContain('12°');
     expect(compiled.fullPrompt).toContain('已锁定');
-    expect(compiled.fullPrompt).toContain('角色参考图');
+    expect(compiled.fullPrompt).toContain('补齐缺失的图像和文案');
     expect(compiled.fullPrompt).not.toContain('隐藏模块测试');
     expect(compiled.fullPrompt).not.toMatch(/^#|^-\s|--ar|--cref|\[Regional Composition/m);
     expect(JSON.parse(compiled.layoutBlueprintJson).modules).toHaveLength(
@@ -438,9 +438,11 @@ describe('AI Services & Asset-Separated IndexedDB Storage', () => {
     expect(sceneRects[0].widthMm).toBeGreaterThan(sceneRects[1].widthMm * 2);
   });
 
-  it('keeps batch ZIP export flat at root with no nested subfolders and no IP names in default layout-only mode', async () => {
+  it('packages the same finished-board prompt with reference and full images', async () => {
     const project = createSampleSeriesProject();
     const boards = project.boards.slice(0, 2);
+    boards[0].headerTitle = '项目已有的正式标题';
+    project.ipProfile.characterName = '项目专属角色';
     const { zip, filename } = await buildSeriesBatchZip(
       project,
       boards,
@@ -466,12 +468,13 @@ describe('AI Services & Asset-Separated IndexedDB Storage', () => {
     const firstPrompt = zip.files['01_模板1_prompt.txt'];
     const secondPrompt = zip.files['02_模板2_prompt.txt'];
     const promptBody = await firstPrompt.async('string');
-    expect(promptBody).toBe(buildBoardPrompt(project, boards[0]).fullPrompt);
-    expect(await secondPrompt.async('string')).toBe(
-      buildBoardPrompt(project, boards[1]).fullPrompt,
-    );
-    expect(promptBody).not.toContain('示例角色');
-    expect(promptBody).not.toContain('TEMPLATE IP');
+    for (const prompt of [promptBody, await secondPrompt.async('string')]) {
+      expect(prompt).toContain('严格按随本提示词上传的展板模板图排版');
+      expect(prompt).toContain('补齐缺失的图像和文案');
+      expect(prompt).toContain('项目专属角色');
+      expect(prompt).not.toMatch(/可复用|图文槽位保持空白|示例角色|TEMPLATE IP/);
+    }
+    expect(promptBody).toContain('项目已有的正式标题');
 
     // Full mode includes project_archive.ipboard.json at root
     const fullZip = await buildSeriesBatchZip(
@@ -484,7 +487,9 @@ describe('AI Services & Asset-Separated IndexedDB Storage', () => {
       false,
     );
     expect(fullZip.zip.files['project_archive.ipboard.json']).toBeDefined();
-    expect(await fullZip.zip.files['01_模板1_prompt.txt'].async('string')).toBe(promptBody);
+    const finishedPrompt = await fullZip.zip.files['01_模板1_prompt.txt'].async('string');
+    expect(finishedPrompt).toBe(buildBoardPrompt(project, boards[0]).fullPrompt);
+    expect(finishedPrompt).toBe(promptBody);
   });
 
   it('strips user character assets, IP names, and copywriting cleanly when decoupling board for wireframe render', () => {

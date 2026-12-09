@@ -1,7 +1,8 @@
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
 import JSZip from 'jszip';
+import Konva from 'konva';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildSeriesBatchZip, exportBoardAsPng } from '@/engine/export';
+import { buildSeriesBatchZip, exportBoardAsPng, renderBoardToDataUrl } from '@/engine/export';
 import { createEmptyProject } from '@/modules/presets/samples';
 
 const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex');
@@ -91,6 +92,32 @@ describe('PNG export resolution', () => {
     const [[file]] = createObjectURL.mock.calls;
     expect(file.type).toBe('image/png');
     expectPng(Buffer.from(await file.arrayBuffer()), 1789, 2516, 5906);
+  });
+
+  it('renders neutral geometry without any text or assigned palette in the layout reference', async () => {
+    const project = createEmptyProject();
+    const [board] = project.boards;
+    board.headerTitle = '我的正式标题';
+    board.backgroundColor = '#FF4400';
+    const rendered: { texts: string[]; fills: (string | CanvasGradient)[] }[] = [];
+    vi.spyOn(Konva.Stage.prototype, 'toDataURL').mockImplementation(function (this: Konva.Stage) {
+      rendered.push({
+        texts: this.find<Konva.Text>('Text').map((node) => node.text()),
+        fills: this.find<Konva.Rect>('Rect').map((node) => node.fill()),
+      });
+      return 'data:image/png;base64,AA==';
+    });
+
+    await renderBoardToDataUrl(board, project.theme, 96, 'image/png', [], { layoutOnly: true });
+    await renderBoardToDataUrl(board, project.theme, 96);
+
+    const [wireframe, full] = rendered;
+    expect(wireframe.texts).toEqual([]);
+    expect(wireframe.fills.length).toBeGreaterThan(board.modules.length);
+    expect(wireframe.fills.filter(Boolean).every((fill) =>
+      typeof fill === 'string' && /^#([0-9a-f]{2})\1\1$/i.test(fill))).toBe(true);
+    expect(full.texts).toContain('我的正式标题');
+    expect(full.fills).toContain('#FF4400');
   });
 
   it.each([true, false])('stores a 300 DPI PNG in the batch ZIP (layoutOnly=%s)', async (layoutOnly) => {

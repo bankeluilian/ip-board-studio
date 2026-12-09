@@ -1,5 +1,6 @@
 import {
   Check,
+  ChevronDown,
   Copy,
   Download,
   FileCode2,
@@ -9,7 +10,6 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -19,7 +19,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   FontStatusPanel,
   type FontCheckScope,
@@ -47,12 +46,14 @@ export function ExportPage() {
   const [selectedBoardId, setSelectedBoardId] = useState<string>('');
   const [pngDpi, setPngDpi] = useState<150 | 300>(300);
   const [includeBleed, setIncludeBleed] = useState(false);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
   const [previewData, setPreviewData] = useState<{
     key: string;
-    url: string;
+    url: string | null;
   } | null>(null);
   const [exportingTask, setExportingTask] = useState<string | null>(null);
-  const [promptCopied, setPromptCopied] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ message: string; error?: boolean } | null>(null);
   const [fontState, setFontState] = useState<{
     key: string;
     report: FontCheckReport;
@@ -78,7 +79,7 @@ export function ExportPage() {
 
   const previewKey =
     currentProject && selectedBoard
-      ? `${currentProject.id}:${selectedBoard.id}:${currentProject.updatedAt}:${includeBleed}:${exportMode}`
+      ? `${currentProject.id}:${selectedBoard.id}:${currentProject.updatedAt}:${includeBleed}:${exportMode}:${previewAttempt}`
       : '';
 
   useEffect(() => {
@@ -91,19 +92,21 @@ export function ExportPage() {
       'image/png',
       assets,
       { includeBleed, layoutOnly, project: currentProject },
-    ).then((url) => {
-      if (!cancelled) {
-        setPreviewData({ key: previewKey, url });
-      }
-    });
+    ).then(
+      (url) => {
+        if (!cancelled) setPreviewData({ key: previewKey, url });
+      },
+      () => {
+        if (!cancelled) setPreviewData({ key: previewKey, url: null });
+      },
+    );
     return () => {
       cancelled = true;
     };
   }, [currentProject, selectedBoard, assets, includeBleed, layoutOnly, previewKey]);
 
-  const previewUrl =
-    previewData && previewData.key === previewKey ? previewData.url : null;
-  const renderingPreview = Boolean(previewKey && !previewUrl);
+  const currentPreview = previewData?.key === previewKey ? previewData : null;
+  const renderingPreview = currentPreview === null;
 
   const boardCount = currentProject?.boards.length ?? 0;
   const effectiveFontScope: FontCheckScope =
@@ -114,7 +117,7 @@ export function ExportPage() {
   // Load the fonts needed by the chosen scope (all boards by default in a
   // multi-board series so batch PDF/ZIP exports never hit unloaded faces).
   const fontKey =
-    currentProject && selectedBoard
+    !layoutOnly && currentProject && selectedBoard
       ? `${currentProject.id}:${effectiveFontScope}:${selectedBoard.id}:${currentProject.updatedAt}`
       : '';
 
@@ -145,8 +148,8 @@ export function ExportPage() {
 
   const compiledPrompt = useMemo(() => {
     if (!currentProject || !selectedBoard) return null;
-    return buildBoardPrompt(currentProject, selectedBoard);
-  }, [currentProject, selectedBoard]);
+    return buildBoardPrompt(currentProject, selectedBoard, { assets });
+  }, [currentProject, selectedBoard, assets]);
 
   if (!currentProject || !selectedBoard || !compiledPrompt) {
     return (
@@ -157,380 +160,314 @@ export function ExportPage() {
   }
 
   const copyPrompt = async () => {
-    await navigator.clipboard.writeText(compiledPrompt.fullPrompt);
-    setPromptCopied(true);
-    setTimeout(() => setPromptCopied(false), 1800);
+    setFeedback(null);
+    try {
+      await navigator.clipboard.writeText(compiledPrompt.fullPrompt);
+      setCopiedPrompt(compiledPrompt.fullPrompt);
+    } catch {
+      setCopiedPrompt(null);
+      setFeedback({ message: '复制失败。可使用「导出 TXT」下载提示词。', error: true });
+    }
   };
 
+  const download = async (task: string, label: string, action: () => void | Promise<void>) => {
+    setExportingTask(task);
+    setFeedback(null);
+    try {
+      await action();
+      setFeedback({ message: `${label}已开始下载。` });
+    } catch {
+      setFeedback({ message: `${label}下载失败，请重试。`, error: true });
+    } finally {
+      setExportingTask(null);
+    }
+  };
+
+  const promptCopied = copiedPrompt === compiledPrompt.fullPrompt;
   const bleedDelta = includeBleed ? selectedBoard.bleedMm * 2 : 0;
   const pxW = mmToExportPx(selectedBoard.widthMm + bleedDelta, pngDpi);
   const pxH = mmToExportPx(selectedBoard.heightMm + bleedDelta, pngDpi);
 
   return (
-    <div className="h-full overflow-y-auto bg-[var(--surface-page)]">
-      <div className="mx-auto max-w-6xl space-y-6 px-6 py-7">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-lg font-semibold text-[var(--text-primary)]">
-              导出中心
-            </h1>
-            <p className="text-xs text-[var(--text-muted)]">
-              支持导出展板图片、PDF、排版提示词和工程文件，也可打包整套展板。
+    <div className="h-full overflow-y-auto overflow-x-hidden bg-[var(--surface-page)]">
+      <div className="mx-auto max-w-[1240px] space-y-4 px-4 py-5 sm:px-5 lg:space-y-5 lg:px-8 lg:py-7">
+        <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            <h1 className="text-[27px] font-semibold leading-tight tracking-[-0.035em]">导出中心</h1>
+            <p className="mt-1 truncate text-sm text-[var(--text-muted)]" title={currentProject.name}>
+              {currentProject.name}
             </p>
           </div>
+          <div className="grid min-w-0 gap-1 max-[479px]:w-full min-[480px]:w-[260px]">
+            <label htmlFor="export-board" className="sr-only text-xs font-medium text-[var(--text-secondary)] min-[480px]:not-sr-only">
+              选择展板
+            </label>
+            <Select value={selectedBoard.id} onValueChange={setSelectedBoardId}>
+              <SelectTrigger id="export-board" className="h-9 rounded-md">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {currentProject.boards.map((board) => (
+                  <SelectItem key={board.id} value={board.id}>
+                    {board.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </header>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <div
-              role="group"
-              aria-label="导出内容模式"
-              className="inline-flex rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-0.5"
-            >
-              {(
-                [
-                  ['layout-only', '纯版式参考（无 IP 名与形象）'],
-                  ['full', '完整画布成品'],
-                ] as const
-              ).map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setExportMode(mode)}
-                  className={`rounded-[4px] px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                    exportMode === mode
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {selectedBoard.bleedMm > 0 && (
-              <label className="flex items-center gap-2 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] px-2.5 py-1 text-xs text-[var(--text-secondary)]">
-                <span>含 {selectedBoard.bleedMm}mm 印刷出血与裁切线</span>
-                <Switch
-                  checked={includeBleed}
-                  onCheckedChange={setIncludeBleed}
-                />
-              </label>
-            )}
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-[var(--text-secondary)]">目标展板：</span>
-              <Select
-                value={selectedBoard.id}
-                onValueChange={setSelectedBoardId}
+        {feedback && (
+          <p
+            role={feedback.error ? 'alert' : 'status'}
+            className={feedback.error
+              ? 'rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3 py-2 text-sm text-[var(--danger)]'
+              : 'rounded-lg border border-[var(--success-border)] bg-[var(--success-soft)] px-3 py-2 text-sm text-[var(--success)]'}
+          >
+            {feedback.message}
+          </p>
+        )}
+
+        <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-5">
+          <section
+            aria-labelledby="export-preview-title"
+            className="min-w-0 overflow-hidden rounded-xl border border-[var(--border-default)] bg-[var(--surface-raised)] shadow-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-3 lg:px-4">
+              <h2 id="export-preview-title" className="text-lg font-semibold">展板预览</h2>
+              <div
+                role="group"
+                aria-label="图片和 PDF 的输出内容"
+                className="inline-flex rounded-md bg-[var(--surface-canvas)] p-0.5"
               >
-                <SelectTrigger className="w-72 bg-[var(--surface-raised)]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {currentProject.boards.map((b) => (
-                    <SelectItem key={b.id} value={b.id}>
-                      {b.title} ({b.widthMm}×{b.heightMm}mm)
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                {([
+                  ['layout-only', '灰度排版参考图'],
+                  ['full', '当前画布'],
+                ] as const).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={exportMode === mode}
+                    onClick={() => setExportMode(mode)}
+                    className="cursor-pointer rounded-sm px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] aria-pressed:bg-[var(--surface-raised)] aria-pressed:text-[var(--accent-text)] aria-pressed:shadow-xs [@media(pointer:coarse)]:min-h-[36px]"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-        </div>
 
-        <FontStatusPanel
-          report={fontReport}
-          checking={fontChecking}
-          loading={fontLoading}
-          onLoadFonts={() => void handleLoadFonts()}
-          scope={effectiveFontScope}
-          boardCount={boardCount}
-          onScopeChange={setFontScope}
-        />
-
-        {/* items-start stops the right column from stretching to the preview's
-            height (which left ~160px of dead space inside the card). The
-            preview is sticky so it stays in view while the export options
-            scroll. */}
-        <div className="grid items-start gap-6 lg:grid-cols-[360px_1fr]">
-          {/* Left: Clean Export Preview */}
-          <div className="space-y-3 rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-4 lg:sticky lg:top-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[var(--text-primary)]">
-                {layoutOnly ? '纯版式参考线框预览' : '实际输出画面预览'}
-              </span>
-              <Badge variant="outline" className="studio-tabular">
-                {pxW} × {pxH} px
-              </Badge>
-            </div>
-            <div className="flex h-[430px] items-center justify-center rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-sunken)] p-3">
+            <div
+              className="canvas-drafting-mat flex h-[clamp(156px,24dvh,218px)] items-center justify-center border-y border-[var(--border-subtle)] p-3.5 sm:h-[clamp(250px,49dvh,510px)] lg:p-5"
+              aria-busy={renderingPreview}
+            >
               {renderingPreview ? (
-                <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-                  <RefreshCw className="h-4 w-4 animate-spin" />
-                  正在渲染真实画布...
+                <div role="status" className="flex items-center gap-2 rounded-md bg-[var(--surface-raised)] px-3 py-2 text-xs text-[var(--text-muted)]">
+                  <RefreshCw className="size-4 animate-spin" aria-hidden="true" />
+                  正在渲染预览
                 </div>
-              ) : previewUrl ? (
+              ) : currentPreview?.url ? (
                 <img
-                  src={previewUrl}
+                  src={currentPreview.url}
                   alt={selectedBoard.title}
-                  className="max-h-full max-w-full rounded-[4px] shadow-sm"
+                  className="max-h-full max-w-full rounded-sm bg-white object-contain shadow-md ring-1 ring-black/5"
                 />
-              ) : null}
+              ) : (
+                <div className="grid justify-items-center gap-2 rounded-lg bg-[var(--surface-raised)] p-3 text-sm">
+                  <p>预览加载失败</p>
+                  <Button variant="outline" size="sm" onClick={() => setPreviewAttempt((attempt) => attempt + 1)}>
+                    <RefreshCw className="size-3.5" aria-hidden="true" />
+                    重新预览
+                  </Button>
+                </div>
+              )}
             </div>
-            <p className="text-[12px] text-[var(--text-muted)]">
-              {layoutOnly
-                ? '已剥离具体 IP 名称、角色图像与正文文案，仅保留纯版式分区、遮罩轮廓与外接占位提示，适合配合生图提示词喂给生图模型。'
-                : '已自动隐藏网格线与安全边距，画布外多余区域严格裁除。'}
-            </p>
-          </div>
 
-          {/* Right: Export Actions + AI Prompt Builder */}
-          <div className="rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-raised)] p-4">
-            <Tabs defaultValue="export" className="space-y-4">
-              <TabsList>
-                <TabsTrigger value="export">图片 / PDF / 双 JSON 导出</TabsTrigger>
-                <TabsTrigger value="prompt">AI 排版提示词</TabsTrigger>
-              </TabsList>
-
-              <TabsContent value="export" className="space-y-4">
-                {fontReport && fontReport.errorCount > 0 && (
-                  <div className="rounded-[6px] border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3 py-2 text-[12px] text-[var(--danger)]">
-                    当前存在 {fontReport.errorCount} 项阻断级字体问题（未加载完成或回退亦缺字），建议先处理上方字体提示后再导出成品。
-                  </div>
-                )}
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {/* PNG Export */}
-                  <div className="flex flex-col justify-between rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3.5">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                          <FileImage className="h-4 w-4 text-[var(--accent)]" />
-                          高清 PNG 图片
-                        </span>
-                        <Badge variant="accent">{pngDpi} DPI</Badge>
-                      </div>
-                      <p className="text-[12px] text-[var(--text-muted)]">
-                        输出分辨率 {pxW} × {pxH} px（支持切换 150 / 300 DPI 与印刷出血裁切线）。
-                      </p>
-                    </div>
-                    <div className="mt-3 flex items-center gap-2">
-                      <Select
-                        value={String(pngDpi)}
-                        onValueChange={(v) =>
-                          setPngDpi(Number(v) as 150 | 300)
-                        }
-                      >
-                        <SelectTrigger className="w-28 bg-white">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="300">300 DPI</SelectItem>
-                          <SelectItem value="150">150 DPI</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <Button
-                        className="flex-1"
-                        disabled={Boolean(exportingTask)}
-                        onClick={async () => {
-                          setExportingTask('png');
-                          try {
-                            await exportBoardAsPng(
-                              currentProject,
-                              selectedBoard,
-                              assets,
-                              pngDpi,
-                              includeBleed,
-                              layoutOnly,
-                            );
-                          } finally {
-                            setExportingTask(null);
-                          }
-                        }}
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        {exportingTask === 'png' ? '导出中...' : '导出 PNG'}
-                      </Button>
-                    </div>
-                  </div>
-
-                  {/* PDF Export */}
-                  <div className="flex flex-col justify-between rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3.5">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                          <FileText className="h-4 w-4 text-[var(--accent)]" />
-                          PDF 展板合并导出
-                        </span>
-                        <Badge variant="outline">
-                          {currentProject.boards.length} 页
-                        </Badge>
-                      </div>
-                      <p className="text-[12px] text-[var(--text-muted)]">
-                        按真实物理毫米尺寸生成单页或全系列合并 PDF（含 200 DPI 高清页与可选出血裁切线，零中文乱码）。
-                      </p>
-                    </div>
-                    <div className="mt-3 flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1"
-                        disabled={Boolean(exportingTask)}
-                        onClick={async () => {
-                          setExportingTask('pdf-single');
-                          try {
-                            await exportBoardsAsPdf(
-                              currentProject,
-                              [selectedBoard],
-                              assets,
-                              200,
-                              includeBleed,
-                              layoutOnly,
-                            );
-                          } finally {
-                            setExportingTask(null);
-                          }
-                        }}
-                      >
-                        导出当前页
-                      </Button>
-                      <Button
-                        size="sm"
-                        className="flex-1"
-                        disabled={Boolean(exportingTask)}
-                        onClick={async () => {
-                          setExportingTask('pdf-all');
-                          try {
-                            await exportBoardsAsPdf(
-                              currentProject,
-                              currentProject.boards,
-                              assets,
-                              200,
-                              includeBleed,
-                              layoutOnly,
-                            );
-                          } finally {
-                            setExportingTask(null);
-                          }
-                        }}
-                      >
-                        {exportingTask === 'pdf-all' ? '生成中...' : '合并导出全部'}
-                      </Button>
-                    </div>
-                  </div>
-
-                  {/* Dual JSON Export */}
-                  <div className="flex flex-col justify-between rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3.5">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                          <FileCode2 className="h-4 w-4 text-[var(--accent)]" />
-                          双格式 JSON 配置
-                        </span>
-                        <Badge variant="outline">Zod v2</Badge>
-                      </div>
-                      <p className="text-[12px] text-[var(--text-muted)]">
-                        「完整工程」打包嵌入素材可再次导入编辑；「布局蓝图」剥离图片、IP 名称与具体文案，仅存纯版式坐标参数。
-                      </p>
-                    </div>
-                    <div className="mt-3 flex gap-2">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="flex-1"
-                        onClick={() => exportProjectJson(currentProject, assets)}
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        完整工程
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1"
-                        onClick={() =>
-                          exportLayoutBlueprintJson(currentProject, selectedBoard)
-                        }
-                      >
-                        布局蓝图
-                      </Button>
-                    </div>
-                  </div>
-
-                  {/* Batch Series ZIP Export */}
-                  <div className="flex flex-col justify-between rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3.5">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                          <FolderArchive className="h-4 w-4 text-[var(--accent)]" />
-                          系列展板一键打包 (ZIP)
-                        </span>
-                        <Badge variant="success">批量交付</Badge>
-                      </div>
-                      <p className="text-[12px] text-[var(--text-muted)]">
-                        {layoutOnly
-                          ? `单层平铺打包全部 ${currentProject.boards.length} 页纯版式线框 PNG、纯排版提示词 TXT 与布局蓝图（不含任何 IP 名与角色图，无二级子文件夹）。`
-                          : `单层平铺打包全部 ${currentProject.boards.length} 页 300 DPI 成品 PNG、纯排版提示词 TXT、布局蓝图与工程备份（无二级子文件夹）。`}
-                      </p>
-                    </div>
-                    <Button
-                      className="mt-3 w-full"
-                      disabled={Boolean(exportingTask)}
-                      onClick={async () => {
-                        setExportingTask('zip');
-                        try {
-                          await exportSeriesBatchZip(
-                            currentProject,
-                            currentProject.boards,
-                            assets,
-                            300,
-                            includeBleed,
-                            layoutOnly,
-                          );
-                        } finally {
-                          setExportingTask(null);
-                        }
-                      }}
-                    >
-                      <FolderArchive className="h-3.5 w-3.5" />
-                      {exportingTask === 'zip'
-                        ? '正在打包系列交付包...'
-                        : `批量导出全部 (${currentProject.boards.length} 页 ZIP)`}
-                    </Button>
-                  </div>
-                </div>
-              </TabsContent>
-
-              <TabsContent value="prompt" className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-[12px] text-[var(--text-muted)]">
-                    可与版式参考图一起使用。
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      onClick={() => void copyPrompt()}
-                    >
-                      {promptCopied ? (
-                        <Check className="h-3 w-3 text-[var(--success)]" />
-                      ) : (
-                        <Copy className="h-3 w-3" />
-                      )}
-                      {promptCopied ? '已复制' : '复制提示词'}
-                    </Button>
-                    <Button
-                      size="xs"
-                      onClick={() => exportBoardPromptTxt(currentProject, selectedBoard)}
-                    >
-                      <Download className="h-3 w-3" />
-                      导出 TXT
-                    </Button>
-                  </div>
-                </div>
-
-                <p className="max-h-[380px] overflow-y-auto whitespace-pre-wrap break-words rounded-[6px] border border-[var(--border-default)] bg-[var(--surface-panel)] p-3 text-[12px] leading-relaxed text-[var(--text-primary)]">
-                  {compiledPrompt.fullPrompt}
+            <div className="space-y-2.5 px-3.5 py-3 lg:px-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="studio-tabular text-xs text-[var(--text-muted)]">
+                  {selectedBoard.widthMm + bleedDelta} × {selectedBoard.heightMm + bleedDelta} 毫米
+                  <span className="mx-1.5" aria-hidden="true">·</span>
+                  {pxW} × {pxH} 像素
                 </p>
-              </TabsContent>
-            </Tabs>
-          </div>
+                {selectedBoard.bleedMm > 0 && (
+                  <label className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                    加 {selectedBoard.bleedMm}mm 出血
+                    <Switch checked={includeBleed} onCheckedChange={setIncludeBleed} />
+                  </label>
+                )}
+              </div>
+              <div className="flex min-w-0 gap-2">
+                <Select value={String(pngDpi)} onValueChange={(value) => setPngDpi(Number(value) as 150 | 300)}>
+                  <SelectTrigger aria-label="PNG 分辨率" className="h-9 w-[93px] shrink-0 rounded-md">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="300">300 DPI</SelectItem>
+                    <SelectItem value="150">150 DPI</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button
+                  size="lg"
+                  variant="outline"
+                  className="flex-1"
+                  disabled={Boolean(exportingTask)}
+                  onClick={() => void download('png', 'PNG ', () =>
+                    exportBoardAsPng(currentProject, selectedBoard, assets, pngDpi, includeBleed, layoutOnly),
+                  )}
+                >
+                  <Download className="size-4 shrink-0" aria-hidden="true" />
+                  {exportingTask === 'png' ? '正在导出 PNG' : layoutOnly ? '下载参考图 PNG' : '下载画布 PNG'}
+                </Button>
+              </div>
+            </div>
+          </section>
+
+          <section
+            aria-labelledby="finished-prompt-title"
+            className="min-w-0 rounded-xl border border-[var(--border-default)] bg-[var(--surface-raised)] p-3.5 shadow-xs lg:p-4"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-9 shrink-0 place-items-center rounded-md bg-[var(--accent-soft)] text-[var(--accent-text)]">
+                <FileText className="size-5" aria-hidden="true" />
+              </span>
+              <h2 id="finished-prompt-title" className="text-lg font-semibold">AI 成品提示词</h2>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button
+                size="lg"
+                className="min-w-0 flex-1"
+                onClick={() => void copyPrompt()}
+              >
+                {promptCopied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+                <span aria-live="polite">{promptCopied ? '已复制' : '复制提示词'}</span>
+              </Button>
+              <Button
+                variant="outline"
+                size="lg"
+                disabled={Boolean(exportingTask)}
+                onClick={() => void download('txt', 'TXT ', () => exportBoardPromptTxt(currentProject, selectedBoard, assets))}
+              >
+                <Download className="size-4" aria-hidden="true" />
+                导出 TXT
+              </Button>
+            </div>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
+              将提示词和版式参考图一起发给生图工具。有角色图时也一并上传。
+            </p>
+            <div
+              role="region"
+              aria-label="成品提示词正文"
+              tabIndex={0}
+              className="mt-3 max-h-[220px] overflow-y-auto overscroll-contain whitespace-pre-wrap break-words rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-3 text-[13px] leading-[1.75] text-[var(--text-primary)] sm:max-h-[clamp(230px,38dvh,400px)]"
+            >
+              {compiledPrompt.fullPrompt}
+            </div>
+          </section>
         </div>
+
+        {!layoutOnly && (
+          <FontStatusPanel
+            report={fontReport}
+            checking={fontChecking}
+            loading={fontLoading}
+            onLoadFonts={() => void handleLoadFonts()}
+            scope={effectiveFontScope}
+            boardCount={boardCount}
+            onScopeChange={setFontScope}
+          />
+        )}
+
+        <details className="group overflow-hidden rounded-xl border border-[var(--border-default)] bg-[var(--surface-raised)] shadow-xs">
+          <summary className="flex cursor-pointer list-none items-center gap-2.5 px-3.5 py-3 transition-colors hover:bg-[var(--surface-panel)] lg:px-4 [&::-webkit-details-marker]:hidden">
+            <FolderArchive className="size-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+            <span className="font-semibold">更多导出</span>
+            <span className="min-w-0 text-xs text-[var(--text-muted)]">PDF、ZIP、JSON</span>
+            <ChevronDown className="ml-auto size-4 shrink-0 text-[var(--text-muted)] transition-transform group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          <div className="grid divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] lg:grid-cols-3 lg:divide-x lg:divide-y-0">
+            <section className="flex min-w-0 flex-col gap-2.5 px-3.5 py-3 lg:px-4">
+              <div className="flex items-center gap-2">
+                <FileImage className="size-4 text-[var(--text-muted)]" aria-hidden="true" />
+                <h3 className="font-semibold">展板 PDF</h3>
+              </div>
+              <p className="flex-1 text-xs text-[var(--text-muted)]">按展板实际尺寸导出，图像精度为 200 DPI。</p>
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={Boolean(exportingTask)}
+                  onClick={() => void download('pdf-page', 'PDF ', () =>
+                    exportBoardsAsPdf(currentProject, [selectedBoard], assets, 200, includeBleed, layoutOnly),
+                  )}
+                >
+                  {exportingTask === 'pdf-page' ? '正在生成当前页' : boardCount > 1 ? '当前页 PDF' : '下载 PDF'}
+                </Button>
+                {boardCount > 1 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={Boolean(exportingTask)}
+                    onClick={() => void download('pdf-series', 'PDF ', () =>
+                      exportBoardsAsPdf(currentProject, currentProject.boards, assets, 200, includeBleed, layoutOnly),
+                    )}
+                  >
+                    {exportingTask === 'pdf-series' ? '正在合并 PDF' : '合并全部页'}
+                  </Button>
+                )}
+              </div>
+            </section>
+
+            <section className="flex min-w-0 flex-col gap-2.5 px-3.5 py-3 lg:px-4">
+              <div className="flex items-center gap-2">
+                <FolderArchive className="size-4 text-[var(--text-muted)]" aria-hidden="true" />
+                <h3 className="font-semibold">系列 ZIP</h3>
+              </div>
+              <p className="flex-1 text-xs text-[var(--text-muted)]">
+                全部 {boardCount} 页的{layoutOnly ? '参考图' : '画布图片'}、成品提示词和布局蓝图
+                {layoutOnly ? '。' : '，附工程备份。'}
+              </p>
+              <div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={Boolean(exportingTask)}
+                  onClick={() => void download('zip', 'ZIP ', () =>
+                    exportSeriesBatchZip(currentProject, currentProject.boards, assets, 300, includeBleed, layoutOnly),
+                  )}
+                >
+                  {exportingTask === 'zip' ? '正在打包 ZIP' : '下载系列 ZIP'}
+                </Button>
+              </div>
+            </section>
+
+            <section className="flex min-w-0 flex-col gap-2.5 px-3.5 py-3 lg:px-4">
+              <div className="flex items-center gap-2">
+                <FileCode2 className="size-4 text-[var(--text-muted)]" aria-hidden="true" />
+                <h3 className="font-semibold">工程 JSON</h3>
+              </div>
+              <p className="flex-1 text-xs text-[var(--text-muted)]">完整工程可再次导入。布局蓝图记录当前页的布局参数。</p>
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={Boolean(exportingTask)}
+                  onClick={() => void download('project', '工程文件', () => exportProjectJson(currentProject, assets))}
+                >
+                  完整工程
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={Boolean(exportingTask)}
+                  onClick={() => void download('blueprint', '布局蓝图', () => exportLayoutBlueprintJson(currentProject, selectedBoard))}
+                >
+                  布局蓝图
+                </Button>
+              </div>
+            </section>
+          </div>
+        </details>
       </div>
     </div>
   );

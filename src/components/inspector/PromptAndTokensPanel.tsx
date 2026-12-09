@@ -8,21 +8,25 @@ import {
 } from '@/engine/export';
 import { buildBoardPrompt } from '@/engine/promptBuilder';
 import type { Board } from '@/schemas/board';
-import type { Project } from '@/schemas/project';
+import type { Asset, Project } from '@/schemas/project';
 
 interface PromptAndTokensPanelProps {
   project: Project;
   board: Board;
+  assets: Asset[];
 }
 
-export function PromptAndTokensPanel({ project, board }: PromptAndTokensPanelProps) {
+export function PromptAndTokensPanel({ project, board, assets }: PromptAndTokensPanelProps) {
   const [section, setSection] = useState<'prompts' | 'tokens' | 'blueprint'>(
     'prompts',
   );
   const [tokenLang, setTokenLang] = useState<'json' | 'css'>('json');
   const [copied, setCopied] = useState<string | null>(null);
 
-  const compiled = useMemo(() => buildBoardPrompt(project, board), [project, board]);
+  const compiled = useMemo(
+    () => buildBoardPrompt(project, board, { assets }),
+    [project, board, assets],
+  );
 
   const copy = async (key: string, text: string) => {
     await navigator.clipboard.writeText(text);
@@ -36,7 +40,7 @@ export function PromptAndTokensPanel({ project, board }: PromptAndTokensPanelPro
       <div className="flex shrink-0 gap-1 border-b border-[var(--border-default)] bg-[var(--surface-panel)] p-2">
         {(
           [
-            { id: 'prompts', label: 'AI 绘图提示词' },
+            { id: 'prompts', label: 'AI 成品提示词' },
             { id: 'tokens', label: '模板样式' },
             { id: 'blueprint', label: '布局参数' },
           ] as const
@@ -76,7 +80,7 @@ export function PromptAndTokensPanel({ project, board }: PromptAndTokensPanelPro
                 <Button
                   variant="outline"
                   size="xs"
-                  onClick={() => exportBoardPromptTxt(project, board)}
+                  onClick={() => exportBoardPromptTxt(project, board, assets)}
                   title="导出 TXT 文件"
                 >
                   <Download className="h-3 w-3" />

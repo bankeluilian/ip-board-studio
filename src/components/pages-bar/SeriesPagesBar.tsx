@@ -357,14 +357,14 @@ export function SeriesPagesBar({
 
       {/* Reference-style thin workspace status footer */}
       {activeBoard && (
-        <div className="flex h-[26px] items-center justify-between border-t border-[var(--border-default)] bg-[var(--surface-sunken)] px-3.5 text-[12px] text-[var(--text-muted)] studio-tabular">
-          <span className="flex items-center gap-1.5">
+        <div className="flex h-[26px] items-center justify-between gap-2 border-t border-[var(--border-default)] bg-[var(--surface-sunken)] px-3 text-xs text-[var(--text-muted)] studio-tabular">
+          <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
             <Layers2 className="h-3 w-3" />
             {activeBoard.modules.length} 个模块
           </span>
-          <span>
-            尺寸单位 mm · 安全边距 {activeBoard.safeMarginMm}mm · 网格{' '}
-            {activeBoard.gridSpacingMm}mm
+          <span className="min-w-0 truncate">
+            <span className="hidden sm:inline">尺寸单位 mm · 安全</span>
+            边距 {activeBoard.safeMarginMm} mm · 网格 {activeBoard.gridSpacingMm} mm
           </span>
         </div>
       )}

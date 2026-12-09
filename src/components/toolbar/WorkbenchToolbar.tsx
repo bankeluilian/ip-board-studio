@@ -8,6 +8,7 @@ import {
   AlignStartVertical,
   AlignVerticalSpaceAround,
   BookmarkPlus,
+  ChevronDown,
   Copy,
   Download,
   Grid,
@@ -24,6 +25,7 @@ import {
   Save,
   Scissors,
   Shield,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Undo2,
@@ -34,6 +36,7 @@ import {
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -107,17 +110,14 @@ export function WorkbenchToolbar({
           : '已保存';
 
   return (
-    /* Desktop wraps the groups onto a second row when the window is narrow.
-       On phones wrapping costs a third of the viewport height, so the toolbar
-       becomes a single horizontally scrollable strip instead. */
-    <div className="flex flex-nowrap items-center justify-between gap-1.5 overflow-x-auto border-b border-[var(--border-default)] bg-[var(--surface-panel)] px-2.5 py-1.5 md:flex-wrap">
-      {/* Left group: Selection, History, View Helpers, Align & Group */}
-      <div className="flex shrink-0 flex-nowrap items-center gap-0.5 md:flex-wrap">
+    <div className="flex shrink-0 items-center justify-between gap-1.5 border-b border-[var(--border-default)] bg-[var(--surface-raised)] px-2 py-1.5 sm:px-3">
+      <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto p-0.5 [scrollbar-width:none] [&>*]:shrink-0 [&::-webkit-scrollbar]:hidden">
         <Button
           variant="ghost"
           size="icon-sm"
           onClick={clearSelection}
           title="选择工具 / 清除选择 (Esc)"
+          className="hidden min-[440px]:inline-flex"
         >
           <MousePointer2 className="h-3.5 w-3.5" />
         </Button>
@@ -147,6 +147,7 @@ export function WorkbenchToolbar({
           size="icon-sm"
           onClick={() => setZoom(zoom - 0.1)}
           title="缩小"
+          className="hidden min-[480px]:inline-flex"
         >
           <ZoomOut className="h-3.5 w-3.5" />
         </Button>
@@ -167,6 +168,7 @@ export function WorkbenchToolbar({
           size="icon-sm"
           onClick={() => setZoom(zoom + 0.1)}
           title="放大"
+          className="hidden min-[480px]:inline-flex"
         >
           <ZoomIn className="h-3.5 w-3.5" />
         </Button>
@@ -175,85 +177,88 @@ export function WorkbenchToolbar({
           size="xs"
           onClick={requestFit}
           title="适应画布"
+          aria-label="适应画布"
         >
           <Maximize2 className="h-3 w-3" />
-          适应
+          <span className="hidden min-[480px]:inline">适应</span>
         </Button>
         <Button
           variant={isPanningMode ? 'secondary' : 'ghost'}
           size="xs"
           onClick={() => setPanningMode(!isPanningMode)}
           title="抓手平移画布 (或按住 Space 拖动)"
-          className={isPanningMode ? 'border-[var(--accent)] text-[var(--accent-text)]' : ''}
+          aria-label="平移画布"
+          aria-pressed={isPanningMode}
+          className={`hidden min-[440px]:inline-flex ${isPanningMode ? 'text-[var(--accent-text)]' : ''}`}
         >
           <Hand className="h-3 w-3" />
-          平移
+          <span className="hidden sm:inline">平移</span>
         </Button>
 
         <Separator orientation="vertical" className="mx-1 h-4" />
 
-        <Button
-          variant={showRulers ? 'secondary' : 'ghost'}
-          size="xs"
-          onClick={() => setShowRulers(!showRulers)}
-          title="显示/隐藏 mm 刻度尺"
-        >
-          <Ruler className="h-3 w-3" />
-          标尺
-        </Button>
-        <Button
-          variant={board.showGrid ? 'secondary' : 'ghost'}
-          size="xs"
-          onClick={() => updateBoardSettings({ showGrid: !board.showGrid })}
-          title="显示/隐藏网格"
-        >
-          <Grid className="h-3 w-3" />
-          网格
-        </Button>
-        <Button
-          variant={board.showSafeMargin ? 'secondary' : 'ghost'}
-          size="xs"
-          onClick={() =>
-            updateBoardSettings({ showSafeMargin: !board.showSafeMargin })
-          }
-          title="显示/隐藏安全边距"
-        >
-          <Shield className="h-3 w-3" />
-          边距
-        </Button>
-        <Button
-          variant={board.bleedMm > 0 ? 'secondary' : 'ghost'}
-          size="xs"
-          onClick={() =>
-            updateBoardSettings({
-              bleedMm: board.bleedMm > 0 ? 0 : 3,
-              showCropMarks: board.bleedMm === 0,
-            })
-          }
-          title="切换 3mm 印刷出血与裁切线"
-        >
-          <Scissors className="h-3 w-3" />
-          出血
-        </Button>
-        <Button
-          variant={board.snapEnabled ? 'secondary' : 'ghost'}
-          size="xs"
-          onClick={() => updateBoardSettings({ snapEnabled: !board.snapEnabled })}
-          className={board.snapEnabled ? 'text-[var(--accent-text)]' : ''}
-          title="智能吸附开关"
-        >
-          <Magnet className="h-3 w-3" />
-          吸附
-        </Button>
-
-        <Separator orientation="vertical" className="mx-1 h-4" />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" aria-label="视图选项" title="视图选项">
+              <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">视图</span>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            <DropdownMenuCheckboxItem checked={showRulers} onCheckedChange={setShowRulers}>
+              <Ruler className="size-3.5" /> 毫米标尺
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem
+              checked={board.showGrid}
+              onCheckedChange={(checked) => updateBoardSettings({ showGrid: checked })}
+            >
+              <Grid className="size-3.5" /> 画布网格
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem
+              checked={board.showSafeMargin}
+              onCheckedChange={(checked) => updateBoardSettings({ showSafeMargin: checked })}
+            >
+              <Shield className="size-3.5" /> 安全边距
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem
+              checked={board.bleedMm > 0}
+              onCheckedChange={(checked) => updateBoardSettings({ bleedMm: checked ? 3 : 0, showCropMarks: checked })}
+            >
+              <Scissors className="size-3.5" /> 印刷出血与裁切线
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem
+              checked={board.snapEnabled}
+              onCheckedChange={(checked) => updateBoardSettings({ snapEnabled: checked })}
+            >
+              <Magnet className="size-3.5" /> 智能吸附
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuSeparator className="min-[440px]:hidden" />
+            <DropdownMenuCheckboxItem
+              className="min-[440px]:hidden"
+              checked={isPanningMode}
+              onCheckedChange={setPanningMode}
+            >
+              <Hand className="size-3.5" /> 平移画布
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuItem className="min-[440px]:hidden" onSelect={clearSelection}>
+              <MousePointer2 className="size-3.5" /> 清除选择
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         {/* Alignment & Distribution */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="xs" disabled={!hasSelection}>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!hasSelection}
+              aria-label="对齐与分布"
+              title="对齐与分布"
+              className="max-sm:disabled:hidden"
+            >
               <AlignStartHorizontal className="h-3 w-3" />
-              对齐与分布
+              <span className="hidden lg:inline">对齐</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
@@ -354,58 +359,53 @@ export function WorkbenchToolbar({
         )}
       </div>
 
-      {/* Right group: AI Studio + Model Config + Save + Export */}
-      <div className="flex shrink-0 flex-nowrap items-center gap-1 md:flex-wrap">
-        <Button variant="outline" size="xs" onClick={onOpenAIPlanner}>
-          <Sparkles className="h-3 w-3 text-[var(--accent)]" />
-          AI 内容规划
-        </Button>
-        <Button variant="outline" size="xs" onClick={onOpenAILayout}>
-          <LayoutTemplate className="h-3 w-3 text-[var(--accent)]" />
-          AI 自动布局
-        </Button>
-        <Button variant="outline" size="xs" onClick={onOpenAIStyle}>
-          <Palette className="h-3 w-3 text-[var(--accent)]" />
-          AI 风格提取
-        </Button>
+      <div className="flex shrink-0 items-center gap-1 border-l border-[var(--border-subtle)] pl-1.5 sm:gap-2 sm:pl-2">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" aria-label="AI 与模板工具" title="AI 与模板工具">
+              <Sparkles className="size-3.5 text-[var(--accent)]" aria-hidden="true" />
+              <span>AI<span className="hidden min-[480px]:inline"> 工具</span></span>
+              <ChevronDown className="hidden size-3 text-[var(--text-muted)] sm:block" aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={onOpenAIPlanner}>
+              <Sparkles className="size-3.5" /> AI 内容规划
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onOpenAILayout}>
+              <LayoutTemplate className="size-3.5" /> AI 自动布局
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onOpenAIStyle}>
+              <Palette className="size-3.5" /> AI 风格提取
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onOpenAIConfig}>
+              <KeyRound className="size-3.5" /> 模型设置
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onOpenSaveTemplate}>
+              <BookmarkPlus className="size-3.5" /> 存为模板
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <span role="status" className="hidden text-xs text-[var(--text-muted)] md:inline">{saveStatusText}</span>
         <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={onOpenAIConfig}
-          title="配置远程大模型 API（BYOK）"
-        >
-          <KeyRound className="h-3.5 w-3.5" />
-        </Button>
-
-        <Separator orientation="vertical" className="mx-0.5 h-4" />
-
-        <Button
-          variant="ghost"
-          size="xs"
-          onClick={onOpenSaveTemplate}
-          title="将当前展板保存为可编辑模板"
-        >
-          <BookmarkPlus className="h-3 w-3" />
-          存为模板
-        </Button>
-
-        <span className="text-[12px] text-[var(--text-muted)]">{saveStatusText}</span>
-        <Button
-          variant="secondary"
-          size="xs"
+          variant="outline"
+          size="sm"
           onClick={() => void saveNow()}
           title="立即保存到 IndexedDB (Ctrl+S)"
+          aria-label="保存"
         >
-          <Save className="h-3 w-3" />
-          保存
+          <Save className="size-3.5" aria-hidden="true" />
+          <span className="hidden min-[520px]:inline">保存</span>
         </Button>
         <Button
           variant="default"
-          size="xs"
+          size="sm"
           onClick={() => setRoute('export')}
+          aria-label="导出中心"
         >
-          <Download className="h-3 w-3" />
-          导出中心
+          <Download className="size-3.5" aria-hidden="true" />
+          导出
         </Button>
       </div>
     </div>
