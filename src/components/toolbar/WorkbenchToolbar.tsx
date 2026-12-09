@@ -1,12 +1,5 @@
 import {
-  AlignCenterHorizontal,
-  AlignCenterVertical,
-  AlignEndHorizontal,
-  AlignEndVertical,
-  AlignHorizontalSpaceAround,
   AlignStartHorizontal,
-  AlignStartVertical,
-  AlignVerticalSpaceAround,
   BookmarkPlus,
   ChevronDown,
   Copy,
@@ -23,7 +16,9 @@ import {
   Redo2,
   Ruler,
   Save,
+  Scan,
   Scissors,
+  Search,
   Shield,
   SlidersHorizontal,
   Sparkles,
@@ -34,6 +29,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { CommitInput } from '@/components/ui/CommitInput';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -42,10 +38,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Separator } from '@/components/ui/separator';
 import type { Board } from '@/schemas/board';
 import { useEditorStore } from '@/store/editorStore';
 import { useProjectStore } from '@/store/projectStore';
+import { AlignmentControls } from './AlignmentControls';
 
 interface WorkbenchToolbarProps {
   board: Board;
@@ -67,13 +65,11 @@ export function WorkbenchToolbar({
   const zoom = useEditorStore((s) => s.zoom);
   const showRulers = useEditorStore((s) => s.showRulers);
   const selectedModuleIds = useEditorStore((s) => s.selectedModuleIds);
-  const isPanningMode = useEditorStore((s) => s.isPanningMode);
-  const setZoom = useEditorStore((s) => s.setZoom);
+  const canvasTool = useEditorStore((s) => s.canvasTool);
+  const setCanvasTool = useEditorStore((s) => s.setCanvasTool);
+  const requestView = useEditorStore((s) => s.requestView);
   const setShowRulers = useEditorStore((s) => s.setShowRulers);
-  const setPanningMode = useEditorStore((s) => s.setPanningMode);
-  const requestFit = useEditorStore((s) => s.requestFit);
   const selectModules = useEditorStore((s) => s.selectModules);
-  const clearSelection = useEditorStore((s) => s.clearSelection);
   const setRoute = useEditorStore((s) => s.setRoute);
 
   const undo = useProjectStore((s) => s.undo);
@@ -83,22 +79,17 @@ export function WorkbenchToolbar({
   const saveNow = useProjectStore((s) => s.saveNow);
   const saveStatus = useProjectStore((s) => s.saveStatus);
   const updateBoardSettings = useProjectStore((s) => s.updateBoardSettings);
-  const alignSelected = useProjectStore((s) => s.alignSelected);
-  const distributeSelected = useProjectStore((s) => s.distributeSelected);
   const groupModules = useProjectStore((s) => s.groupModules);
   const ungroupModules = useProjectStore((s) => s.ungroupModules);
   const duplicateModules = useProjectStore((s) => s.duplicateModules);
   const deleteModules = useProjectStore((s) => s.deleteModules);
 
   const selectedMods = board.modules.filter((m) =>
-    selectedModuleIds.includes(m.id),
+    m.visible && selectedModuleIds.includes(m.id),
   );
   const hasSelection = selectedMods.length > 0;
   const hasGroup = selectedMods.some((m) => Boolean(m.groupId));
   const zoomPct = Math.round(zoom * 100);
-  const zoomChoices = Array.from(
-    new Set([zoomPct, 25, 40, 50, 75, 100, 150, 200]),
-  ).sort((a, b) => a - b);
 
   const saveStatusText =
     saveStatus === 'saving'
@@ -112,15 +103,21 @@ export function WorkbenchToolbar({
   return (
     <div className="flex shrink-0 items-center justify-between gap-1.5 border-b border-[var(--border-default)] bg-[var(--surface-raised)] px-2 py-1.5 sm:px-3">
       <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto p-0.5 [scrollbar-width:none] [&>*]:shrink-0 [&::-webkit-scrollbar]:hidden">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={clearSelection}
-          title="选择工具 / 清除选择 (Esc)"
-          className="hidden min-[440px]:inline-flex"
-        >
-          <MousePointer2 className="h-3.5 w-3.5" />
-        </Button>
+        <div role="group" aria-label="画布工具" className="hidden items-center gap-0.5 min-[440px]:flex">
+          <Button variant={canvasTool === 'select' ? 'secondary' : 'ghost'} size="icon-sm"
+            onClick={() => setCanvasTool('select')} aria-label="选择工具" aria-pressed={canvasTool === 'select'} title="选择工具（V）">
+            <MousePointer2 className="size-3.5" aria-hidden="true" />
+          </Button>
+          <Button variant={canvasTool === 'hand' ? 'secondary' : 'ghost'} size="icon-sm"
+            onClick={() => setCanvasTool('hand')} aria-label="平移画布" aria-pressed={canvasTool === 'hand'} title="抓手（H 或按住空格）">
+            <Hand className="size-3.5" aria-hidden="true" />
+          </Button>
+          <Button variant={canvasTool === 'zoom' ? 'secondary' : 'ghost'} size="icon-sm"
+            onClick={() => setCanvasTool('zoom')} aria-label="缩放工具" aria-pressed={canvasTool === 'zoom'} title="缩放工具（Z，按 Alt 点击缩小）">
+            <Search className="size-3.5" aria-hidden="true" />
+          </Button>
+        </div>
+        <Separator orientation="vertical" className="mx-1 hidden h-4 min-[440px]:block" />
         <Button
           variant="ghost"
           size="icon-sm"
@@ -145,28 +142,25 @@ export function WorkbenchToolbar({
         <Button
           variant="ghost"
           size="icon-sm"
-          onClick={() => setZoom(zoom - 0.1)}
+          onClick={() => requestView({ type: 'zoom', zoom: zoom / 1.25 })}
           title="缩小"
           className="hidden min-[480px]:inline-flex"
         >
           <ZoomOut className="h-3.5 w-3.5" />
         </Button>
-        <select
+        <CommitInput
           aria-label="缩放比例"
-          value={String(zoomPct)}
-          onChange={(e) => setZoom(Number(e.target.value) / 100)}
-          className="h-6 rounded bg-transparent px-1 text-[12px] font-semibold text-[var(--text-secondary)] studio-tabular focus:outline-none cursor-pointer"
-        >
-          {zoomChoices.map((v) => (
-            <option key={v} value={v}>
-              {v}%
-            </option>
-          ))}
-        </select>
+          value={`${zoomPct}%`}
+          onCommit={(value) => {
+            const next = Number(value.trim().replace(/[%％]$/, ''));
+            if (Number.isFinite(next) && next > 0) requestView({ type: 'zoom', zoom: next / 100 });
+          }}
+          className="h-7 w-[56px] border-transparent px-1 text-center text-[12px] font-semibold studio-tabular hover:border-[var(--border-default)]"
+        />
         <Button
           variant="ghost"
           size="icon-sm"
-          onClick={() => setZoom(zoom + 0.1)}
+          onClick={() => requestView({ type: 'zoom', zoom: zoom * 1.25 })}
           title="放大"
           className="hidden min-[480px]:inline-flex"
         >
@@ -175,26 +169,13 @@ export function WorkbenchToolbar({
         <Button
           variant="ghost"
           size="xs"
-          onClick={requestFit}
-          title="适应画布"
+          onClick={() => requestView({ type: 'fit' })}
+          title="适应画布（Ctrl / Cmd + 0）"
           aria-label="适应画布"
         >
           <Maximize2 className="h-3 w-3" />
           <span className="hidden min-[480px]:inline">适应</span>
         </Button>
-        <Button
-          variant={isPanningMode ? 'secondary' : 'ghost'}
-          size="xs"
-          onClick={() => setPanningMode(!isPanningMode)}
-          title="抓手平移画布 (或按住 Space 拖动)"
-          aria-label="平移画布"
-          aria-pressed={isPanningMode}
-          className={`hidden min-[440px]:inline-flex ${isPanningMode ? 'text-[var(--accent-text)]' : ''}`}
-        >
-          <Hand className="h-3 w-3" />
-          <span className="hidden sm:inline">平移</span>
-        </Button>
-
         <Separator orientation="vertical" className="mx-1 h-4" />
 
         <DropdownMenu>
@@ -205,6 +186,13 @@ export function WorkbenchToolbar({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
+            <DropdownMenuItem onSelect={() => requestView({ type: 'zoom', zoom: 1 })}>
+              <ZoomIn className="size-3.5" /> 100% 缩放
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!hasSelection} onSelect={() => requestView({ type: 'selection' })}>
+              <Scan className="size-3.5" /> 聚焦所选模块
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuCheckboxItem checked={showRulers} onCheckedChange={setShowRulers}>
               <Ruler className="size-3.5" /> 毫米标尺
             </DropdownMenuCheckboxItem>
@@ -235,20 +223,23 @@ export function WorkbenchToolbar({
             <DropdownMenuSeparator className="min-[440px]:hidden" />
             <DropdownMenuCheckboxItem
               className="min-[440px]:hidden"
-              checked={isPanningMode}
-              onCheckedChange={setPanningMode}
+              checked={canvasTool === 'hand'}
+              onCheckedChange={(checked) => setCanvasTool(checked ? 'hand' : 'select')}
             >
               <Hand className="size-3.5" /> 平移画布
             </DropdownMenuCheckboxItem>
-            <DropdownMenuItem className="min-[440px]:hidden" onSelect={clearSelection}>
-              <MousePointer2 className="size-3.5" /> 清除选择
+            <DropdownMenuItem className="min-[440px]:hidden" onSelect={() => setCanvasTool('select')}>
+              <MousePointer2 className="size-3.5" /> 选择工具
+            </DropdownMenuItem>
+            <DropdownMenuItem className="min-[440px]:hidden" onSelect={() => setCanvasTool('zoom')}>
+              <Search className="size-3.5" /> 缩放工具
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
 
         {/* Alignment & Distribution */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+        <Popover>
+          <PopoverTrigger asChild>
             <Button
               variant="ghost"
               size="sm"
@@ -260,61 +251,18 @@ export function WorkbenchToolbar({
               <AlignStartHorizontal className="h-3 w-3" />
               <span className="hidden lg:inline">对齐</span>
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            <DropdownMenuItem
-              onClick={() => alignSelected(selectedModuleIds, 'left')}
-            >
-              <AlignStartHorizontal className="h-3.5 w-3.5" /> 左对齐
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => alignSelected(selectedModuleIds, 'center-h')}
-            >
-              <AlignCenterHorizontal className="h-3.5 w-3.5" /> 水平居中
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => alignSelected(selectedModuleIds, 'right')}
-            >
-              <AlignEndHorizontal className="h-3.5 w-3.5" /> 右对齐
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={() => alignSelected(selectedModuleIds, 'top')}
-            >
-              <AlignStartVertical className="h-3.5 w-3.5" /> 顶对齐
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => alignSelected(selectedModuleIds, 'middle-v')}
-            >
-              <AlignCenterVertical className="h-3.5 w-3.5" /> 垂直居中
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => alignSelected(selectedModuleIds, 'bottom')}
-            >
-              <AlignEndVertical className="h-3.5 w-3.5" /> 底对齐
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              disabled={selectedModuleIds.length < 3}
-              onClick={() => distributeSelected(selectedModuleIds, 'horizontal')}
-            >
-              <AlignHorizontalSpaceAround className="h-3.5 w-3.5" /> 水平等间距分布 (≥3个)
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={selectedModuleIds.length < 3}
-              onClick={() => distributeSelected(selectedModuleIds, 'vertical')}
-            >
-              <AlignVerticalSpaceAround className="h-3.5 w-3.5" /> 垂直等间距分布 (≥3个)
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+          </PopoverTrigger>
+          <PopoverContent align="start" aria-label="对齐与分布">
+            <AlignmentControls selectedModules={selectedMods} />
+          </PopoverContent>
+        </Popover>
 
         {selectedModuleIds.length >= 2 && (
           <Button
             variant="ghost"
             size="xs"
             onClick={() => groupModules(selectedModuleIds)}
-            title="编组选中模块"
+            title="编组选中模块（Ctrl / Cmd + G）"
           >
             <Group className="h-3 w-3" />
             编组
@@ -325,7 +273,7 @@ export function WorkbenchToolbar({
             variant="ghost"
             size="xs"
             onClick={() => ungroupModules(selectedModuleIds)}
-            title="解组"
+            title="解组（Ctrl / Cmd + Shift + G）"
           >
             <Ungroup className="h-3 w-3" />
             解组

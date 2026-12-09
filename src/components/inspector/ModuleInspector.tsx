@@ -13,6 +13,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import { useState } from 'react';
+import { AlignmentControls } from '@/components/toolbar/AlignmentControls';
 import { Button } from '@/components/ui/button';
 import { CommitInput, CommitNumberField } from '@/components/ui/CommitInput';
 import { FontSelect } from '@/components/ui/FontSelect';
@@ -56,8 +57,6 @@ export function ModuleInspector({
   const deleteModules = useProjectStore((s) => s.deleteModules);
   const groupModules = useProjectStore((s) => s.groupModules);
   const ungroupModules = useProjectStore((s) => s.ungroupModules);
-  const alignSelected = useProjectStore((s) => s.alignSelected);
-  const distributeSelected = useProjectStore((s) => s.distributeSelected);
   const reorderZIndex = useProjectStore((s) => s.reorderZIndex);
 
   const selectedIds = selectedModules.map((m) => m.id);
@@ -85,47 +84,7 @@ export function ModuleInspector({
           </div>
 
           <div className="space-y-2 px-3.5 py-3">
-            <span className="text-xs font-semibold text-[var(--text-primary)]">批量对齐</span>
-            <div className="grid grid-cols-3 gap-1">
-              {(
-                [
-                  ['left', '左对齐'],
-                  ['center-h', '水平居中'],
-                  ['right', '右对齐'],
-                  ['top', '顶对齐'],
-                  ['middle-v', '垂直居中'],
-                  ['bottom', '底对齐'],
-                ] as const
-              ).map(([dir, label]) => (
-                <Button
-                  key={dir}
-                  variant="outline"
-                  size="xs"
-                  onClick={() => alignSelected(selectedIds, dir)}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-
-            {selectedModules.length >= 3 && (
-              <div className="grid grid-cols-2 gap-1 pt-1">
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  onClick={() => distributeSelected(selectedIds, 'horizontal')}
-                >
-                  水平等距分布
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  onClick={() => distributeSelected(selectedIds, 'vertical')}
-                >
-                  垂直等距分布
-                </Button>
-              </div>
-            )}
+            <AlignmentControls selectedModules={selectedModules} />
           </div>
 
           <div className="space-y-2 px-3.5 py-3">

@@ -220,63 +220,76 @@ export function computeModuleSlotRects(mod: ModuleInstance): SlotRectMm[] {
   return result;
 }
 
+export type AlignmentTarget = 'selection' | 'artboard' | 'safe-area' | { keyObjectId: string };
+
+export interface DistributionOptions {
+  gapMm?: number;
+  keyObjectId?: string;
+}
+
 export function alignModules(
   modules: ModuleInstance[],
   selectedIds: string[],
   direction: AlignDirection,
   board: Pick<Board, 'widthMm' | 'heightMm' | 'safeMarginMm'>,
+  target?: AlignmentTarget,
 ): ModuleInstance[] {
-  const selected = modules.filter((m) => selectedIds.includes(m.id) && !m.locked);
+  const visibleSelection = modules.filter((m) => m.visible && selectedIds.includes(m.id));
+  const selected = visibleSelection.filter((m) => !m.locked);
   if (selected.length === 0) return modules;
 
-  // If only 1 module selected, align relative to board safe area; otherwise relative to selection bounds
-  const selectionBounds =
-    selected.length === 1
-      ? {
-          minX: board.safeMarginMm,
-          minY: board.safeMarginMm,
-          maxX: board.widthMm - board.safeMarginMm,
-          maxY: board.heightMm - board.safeMarginMm,
-          width: board.widthMm - board.safeMarginMm * 2,
-          height: board.heightMm - board.safeMarginMm * 2,
-          centerX: board.widthMm / 2,
-          centerY: board.heightMm / 2,
-        }
-      : mergeAabbs(selected.map((m) => getRectAabb(m)));
+  const basis = target ?? (selected.length === 1 ? 'safe-area' : 'selection');
+  const keyObject = typeof basis === 'object'
+    ? visibleSelection.find((mod) => mod.id === basis.keyObjectId)
+    : undefined;
+  if (typeof basis === 'object' && !keyObject) return modules;
 
-  if (!selectionBounds) return modules;
+  const marginX = basis === 'safe-area' ? Math.min(board.safeMarginMm, board.widthMm / 2) : 0;
+  const marginY = basis === 'safe-area' ? Math.min(board.safeMarginMm, board.heightMm / 2) : 0;
+  const bounds = keyObject
+    ? getRectAabb(keyObject)
+    : basis === 'selection'
+      ? mergeAabbs(selected.map(getRectAabb))
+      : getRectAabb({
+        xMm: marginX,
+        yMm: marginY,
+        widthMm: board.widthMm - 2 * marginX,
+        heightMm: board.heightMm - 2 * marginY,
+      });
+  if (!bounds) return modules;
 
   const updates = new Map<string, { xMm: number; yMm: number }>();
   for (const mod of selected) {
+    if (mod === keyObject) continue;
     const box = getRectAabb(mod);
     let dx = 0;
     let dy = 0;
     switch (direction) {
       case 'left':
-        dx = selectionBounds.minX - box.minX;
+        dx = bounds.minX - box.minX;
         break;
       case 'center-h':
-        dx = selectionBounds.centerX - box.centerX;
+        dx = bounds.centerX - box.centerX;
         break;
       case 'right':
-        dx = selectionBounds.maxX - box.maxX;
+        dx = bounds.maxX - box.maxX;
         break;
       case 'top':
-        dy = selectionBounds.minY - box.minY;
+        dy = bounds.minY - box.minY;
         break;
       case 'middle-v':
-        dy = selectionBounds.centerY - box.centerY;
+        dy = bounds.centerY - box.centerY;
         break;
       case 'bottom':
-        dy = selectionBounds.maxY - box.maxY;
+        dy = bounds.maxY - box.maxY;
         break;
     }
-    updates.set(mod.id, {
-      xMm: roundMm(mod.xMm + dx, 2),
-      yMm: roundMm(mod.yMm + dy, 2),
-    });
+    const xMm = dx ? roundMm(mod.xMm + dx, 2) : mod.xMm;
+    const yMm = dy ? roundMm(mod.yMm + dy, 2) : mod.yMm;
+    if (xMm !== mod.xMm || yMm !== mod.yMm) updates.set(mod.id, { xMm, yMm });
   }
 
+  if (updates.size === 0) return modules;
   return modules.map((m) => {
     const next = updates.get(m.id);
     return next ? { ...m, ...next } : m;
@@ -287,50 +300,43 @@ export function distributeModules(
   modules: ModuleInstance[],
   selectedIds: string[],
   axis: DistributeAxis,
+  options: DistributionOptions = {},
 ): ModuleInstance[] {
-  const selected = modules.filter((m) => selectedIds.includes(m.id) && !m.locked);
-  if (selected.length < 3) return modules;
+  const fixedGap = options.gapMm;
+  if (fixedGap !== undefined && (!Number.isFinite(fixedGap) || fixedGap < 0)) return modules;
+  const keyObjectId = options.keyObjectId;
+  const horizontal = axis === 'horizontal';
+  const coordinate = horizontal ? 'xMm' : 'yMm';
+  const sorted = modules
+    .filter((mod) => mod.visible && selectedIds.includes(mod.id) && (!mod.locked || mod.id === keyObjectId))
+    .map((mod) => {
+      const box = getRectAabb(mod);
+      return { mod, start: horizontal ? box.minX : box.minY, size: horizontal ? box.width : box.height };
+    })
+    .sort((a, b) => a.start - b.start);
+  if (sorted.length < (fixedGap === undefined ? 3 : 2)) return modules;
 
-  const sorted = [...selected].sort((a, b) => {
-    const boxA = getRectAabb(a);
-    const boxB = getRectAabb(b);
-    return axis === 'horizontal' ? boxA.minX - boxB.minX : boxA.minY - boxB.minY;
-  });
-
-  const boxes = sorted.map((m) => getRectAabb(m));
-  const first = boxes[0];
-  const last = boxes[boxes.length - 1];
-
+  const anchorIndex = keyObjectId ? sorted.findIndex(({ mod }) => mod.id === keyObjectId) : 0;
+  if (anchorIndex < 0) return modules;
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  const totalSize = sorted.reduce((sum, item) => sum + item.size, 0);
+  const gap = fixedGap ?? (last.start + last.size - first.start - totalSize) / (sorted.length - 1);
+  const keepLast = fixedGap === undefined && !keyObjectId;
+  let cursor = sorted[anchorIndex].start - sorted.slice(0, anchorIndex).reduce((sum, item) => sum + item.size + gap, 0);
   const updates = new Map<string, { xMm: number; yMm: number }>();
 
-  if (axis === 'horizontal') {
-    const totalContentW = boxes.reduce((sum, b) => sum + b.width, 0);
-    const totalSpan = last.maxX - first.minX;
-    const gap = (totalSpan - totalContentW) / (sorted.length - 1);
-    let cursorX = first.minX;
-    sorted.forEach((mod, i) => {
-      const box = boxes[i];
-      if (i > 0 && i < sorted.length - 1) {
-        const dx = cursorX - box.minX;
-        updates.set(mod.id, { xMm: roundMm(mod.xMm + dx, 2), yMm: mod.yMm });
+  sorted.forEach(({ mod, start, size }, index) => {
+    if (index !== anchorIndex && !(keepLast && index === sorted.length - 1)) {
+      const next = roundMm(mod[coordinate] + cursor - start, 2);
+      if (next !== mod[coordinate]) {
+        updates.set(mod.id, { xMm: mod.xMm, yMm: mod.yMm, [coordinate]: next });
       }
-      cursorX += box.width + gap;
-    });
-  } else {
-    const totalContentH = boxes.reduce((sum, b) => sum + b.height, 0);
-    const totalSpan = last.maxY - first.minY;
-    const gap = (totalSpan - totalContentH) / (sorted.length - 1);
-    let cursorY = first.minY;
-    sorted.forEach((mod, i) => {
-      const box = boxes[i];
-      if (i > 0 && i < sorted.length - 1) {
-        const dy = cursorY - box.minY;
-        updates.set(mod.id, { xMm: mod.xMm, yMm: roundMm(mod.yMm + dy, 2) });
-      }
-      cursorY += box.height + gap;
-    });
-  }
+    }
+    cursor += size + gap;
+  });
 
+  if (updates.size === 0) return modules;
   return modules.map((m) => {
     const next = updates.get(m.id);
     return next ? { ...m, ...next } : m;
@@ -378,6 +384,25 @@ export function reorderModuleZIndex(
   return reordered.map((m, idx) => ({ ...m, zIndex: idx }));
 }
 
+const MIN_CANVAS_ZOOM = 0.02;
+const MAX_CANVAS_ZOOM = 8;
+
+export interface CanvasView {
+  zoom: number;
+  panX: number;
+  panY: number;
+}
+
+export function zoomCanvasAt(view: CanvasView, scale: number, pivot: { x: number; y: number }): CanvasView {
+  const zoom = Math.min(MAX_CANVAS_ZOOM, Math.max(MIN_CANVAS_ZOOM, scale));
+  const ratio = zoom / view.zoom;
+  return {
+    zoom,
+    panX: pivot.x - (pivot.x - view.panX) * ratio,
+    panY: pivot.y - (pivot.y - view.panY) * ratio,
+  };
+}
+
 export function computeFitZoom(
   boardWidthMm: number,
   boardHeightMm: number,
@@ -385,11 +410,12 @@ export function computeFitZoom(
   viewportHeightPx: number,
   stagePxPerMm: number,
   paddingPx = 56,
+  maxZoom = 1.5,
 ): number {
   const boardPxW = boardWidthMm * stagePxPerMm;
   const boardPxH = boardHeightMm * stagePxPerMm;
-  const availW = Math.max(160, viewportWidthPx - paddingPx * 2);
-  const availH = Math.max(160, viewportHeightPx - paddingPx * 2);
-  const zoom = Math.min(availW / boardPxW, availH / boardPxH, 1.5);
-  return Math.max(0.15, Math.round(zoom * 100) / 100);
+  const padding = Math.min(paddingPx, viewportWidthPx / 4, viewportHeightPx / 4);
+  const availW = Math.max(1, viewportWidthPx - padding * 2);
+  const availH = Math.max(1, viewportHeightPx - padding * 2);
+  return Math.max(MIN_CANVAS_ZOOM, Math.min(availW / boardPxW, availH / boardPxH, maxZoom));
 }

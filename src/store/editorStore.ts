@@ -1,23 +1,25 @@
 import { create } from 'zustand';
+import type { AlignmentTarget, CanvasView } from '@/engine/canvas';
 import type { SnapGuide, SpacingGuide } from '@/engine/snap';
 import type { ModuleInstance, ModuleStyle } from '@/schemas/module';
 
 export type AppRoute = 'home' | 'projects' | 'templates' | 'workbench' | 'export';
 
-interface EditorStoreState {
+export type CanvasTool = 'select' | 'hand' | 'zoom';
+export type CanvasViewRequest = { type: 'fit' } | { type: 'selection' } | { type: 'zoom'; zoom: number };
+
+interface EditorStoreState extends CanvasView {
   activeRoute: AppRoute;
   selectedModuleIds: string[];
   activeSlotId: string | null;
-  zoom: number;
-  panX: number;
-  panY: number;
   showRulers: boolean;
   snapGuides: SnapGuide[];
   spacingGuides: SpacingGuide[];
   clipboard: ModuleInstance[];
   styleClipboard: ModuleStyle | null;
-  isPanningMode: boolean;
-  fitVersion: number;
+  canvasTool: CanvasTool;
+  viewRequest: CanvasViewRequest | null;
+  alignmentTarget: AlignmentTarget | null;
   /** Bumped whenever a web font finishes loading, so the canvas redraws. */
   fontEpoch: number;
   leftPanelOpen: boolean;
@@ -29,15 +31,16 @@ interface EditorStoreState {
   toggleModuleSelection: (id: string) => void;
   clearSelection: () => void;
   setActiveSlotId: (slotId: string | null) => void;
-  setZoom: (zoom: number) => void;
+  setCanvasView: (view: CanvasView) => void;
   setPan: (x: number, y: number) => void;
   setShowRulers: (show: boolean) => void;
   setGuides: (guides: SnapGuide[], spacingGuides: SpacingGuide[]) => void;
   clearGuides: () => void;
   setClipboard: (modules: ModuleInstance[]) => void;
   setStyleClipboard: (style: ModuleStyle | null) => void;
-  setPanningMode: (enabled: boolean) => void;
-  requestFit: () => void;
+  setCanvasTool: (tool: CanvasTool) => void;
+  requestView: (request: CanvasViewRequest) => void;
+  setAlignmentTarget: (target: AlignmentTarget) => void;
   bumpFontEpoch: () => void;
   toggleLeftPanel: () => void;
   toggleRightPanel: () => void;
@@ -58,8 +61,9 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
   spacingGuides: [],
   clipboard: [],
   styleClipboard: null,
-  isPanningMode: false,
-  fitVersion: 0,
+  canvasTool: 'select',
+  viewRequest: null,
+  alignmentTarget: null,
   fontEpoch: 0,
   leftPanelOpen: true,
   rightPanelOpen: true,
@@ -84,16 +88,16 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
     }),
   clearSelection: () => set({ selectedModuleIds: [], activeSlotId: null }),
   setActiveSlotId: (slotId) => set({ activeSlotId: slotId }),
-  setZoom: (zoom) =>
-    set({ zoom: Math.min(2.5, Math.max(0.15, Number(zoom.toFixed(2)))) }),
+  setCanvasView: (view) => set(view),
   setPan: (panX, panY) => set({ panX, panY }),
   setShowRulers: (showRulers) => set({ showRulers }),
   setGuides: (snapGuides, spacingGuides) => set({ snapGuides, spacingGuides }),
   clearGuides: () => set({ snapGuides: [], spacingGuides: [] }),
   setClipboard: (clipboard) => set({ clipboard }),
   setStyleClipboard: (styleClipboard) => set({ styleClipboard }),
-  setPanningMode: (isPanningMode) => set({ isPanningMode }),
-  requestFit: () => set((state) => ({ fitVersion: state.fitVersion + 1 })),
+  setCanvasTool: (canvasTool) => set({ canvasTool }),
+  requestView: (viewRequest) => set({ viewRequest }),
+  setAlignmentTarget: (alignmentTarget) => set({ alignmentTarget }),
   bumpFontEpoch: () => set((state) => ({ fontEpoch: state.fontEpoch + 1 })),
   toggleLeftPanel: () =>
     set((state) => ({ leftPanelOpen: !state.leftPanelOpen })),

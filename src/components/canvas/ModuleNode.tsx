@@ -266,6 +266,7 @@ interface ModuleNodeProps {
   module: ModuleInstance;
   assets: Asset[];
   isSelected: boolean;
+  isAlignmentKey?: boolean;
   activeSlotId: string | null;
   registerNode: (id: string, node: Konva.Group | null) => void;
   onSelect: (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => void;
@@ -284,6 +285,7 @@ export function ModuleNode({
   module,
   assets,
   isSelected,
+  isAlignmentKey,
   activeSlotId,
   registerNode,
   onSelect,
@@ -349,8 +351,8 @@ export function ModuleNode({
         width={w}
         height={h}
         fill={module.style.backgroundColor}
-        stroke={isSelected ? '#C85F34' : module.style.borderColor}
-        strokeWidth={isSelected ? Math.max(1.5, borderPx) : borderPx}
+        stroke={isAlignmentKey ? '#117A73' : isSelected ? '#C85F34' : module.style.borderColor}
+        strokeWidth={isAlignmentKey ? Math.max(3, borderPx) : isSelected ? Math.max(1.5, borderPx) : borderPx}
         cornerRadius={radiusPx}
         shadowEnabled={module.style.shadowEnabled}
         shadowColor="#000000"

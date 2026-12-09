@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alignModules, computeModuleSlotRects, distributeModules } from '@/engine/canvas';
+import { alignModules, computeFitZoom, computeModuleSlotRects, distributeModules, zoomCanvasAt } from '@/engine/canvas';
 import { boxesOverlap } from '@/engine/collision';
 import { buildSeriesBatchZip } from '@/engine/export';
 import { createHistory, pushHistory, redoHistory, undoHistory } from '@/engine/history';
@@ -196,6 +196,51 @@ describe('Alignment, History, Layout Prompt Builder & QA', () => {
 
     const distributed = distributeModules(aligned, [a.id, b.id, c.id], 'horizontal');
     expect(distributed[1].xMm).toBe(120);
+  });
+
+  it('distinguishes the artboard and safe area and keeps a locked key module in place', () => {
+    const def = getModuleDefinition('profile_name')!;
+    const theme = BUILTIN_THEMES[0];
+    const first = instantiateModule(def, 35, 24, theme);
+    const key = instantiateModule(def, 98, 124, theme, 1, { locked: true, rotation: 10 });
+    const modules = [first, key];
+    const ids = modules.map((mod) => mod.id);
+    const board = { widthMm: 297, heightMm: 420, safeMarginMm: 10 };
+
+    expect(alignModules(modules, ids, 'left', board, 'artboard')[0].xMm).toBe(0);
+    expect(alignModules(modules, ids, 'left', board, 'safe-area')[0].xMm).toBe(10);
+    const withKey = alignModules(modules, ids, 'center-h', board, { keyObjectId: key.id });
+    expect(withKey[0].xMm + first.widthMm / 2).toBeCloseTo(key.xMm + key.widthMm / 2);
+    expect(withKey[1]).toBe(key);
+  });
+
+  it('lays out a fixed millimeter gap outward from the key module', () => {
+    const def = getModuleDefinition('profile_name')!;
+    const theme = BUILTIN_THEMES[0];
+    const first = instantiateModule(def, 30, 80, theme, 0, { widthMm: 25 });
+    const key = instantiateModule(def, 110, 78, theme, 1, { widthMm: 40, locked: true });
+    const last = instantiateModule(def, 215, 81, theme, 2, { widthMm: 35 });
+    const modules = [first, key, last];
+    const result = distributeModules(modules, modules.map((mod) => mod.id), 'horizontal', {
+      gapMm: 12.5,
+      keyObjectId: key.id,
+    });
+    expect(result.map((mod) => mod.xMm)).toEqual([72.5, 110, 162.5]);
+    expect(result.map((mod) => mod.yMm)).toEqual([80, 78, 81]);
+    expect(result[1]).toBe(key);
+    const automatic = distributeModules(modules, modules.map((mod) => mod.id), 'horizontal', { keyObjectId: key.id });
+    expect(automatic.map((mod) => mod.xMm)).toEqual([25, 110, 210]);
+    expect(automatic[1]).toBe(key);
+  });
+
+  it('keeps the pointer anchored when changing scale and fits large boards on narrow screens', () => {
+    const view = { zoom: 0.5, panX: 30, panY: 40 };
+    const pointer = { x: 157, y: 193 };
+    const next = zoomCanvasAt(view, 1.234, pointer);
+    expect((pointer.x - next.panX) / next.zoom).toBeCloseTo((pointer.x - view.panX) / view.zoom, 9);
+    expect((pointer.y - next.panY) / next.zoom).toBeCloseTo((pointer.y - view.panY) / view.zoom, 9);
+    const fit = computeFitZoom(2000, 1200, 360, 540, 3.78);
+    expect(2000 * 3.78 * fit).toBeLessThan(360);
   });
 
   it('supports undo and redo history transitions', () => {

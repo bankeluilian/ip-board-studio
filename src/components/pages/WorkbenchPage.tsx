@@ -28,10 +28,13 @@ import { WorkbenchToolbar } from '@/components/toolbar/WorkbenchToolbar';
 import { Button } from '@/components/ui/button';
 import type { ImageSlot, ModuleDefinition } from '@/schemas/module';
 import type { Asset } from '@/schemas/project';
-import { useEditorStore } from '@/store/editorStore';
+import { useEditorStore, type CanvasTool } from '@/store/editorStore';
 import { useProjectStore } from '@/store/projectStore';
 import { readImageFileAsDataUrl } from '@/utils/image';
 import { roundMm } from '@/utils/units';
+import { ignoresWorkbenchKeys } from '@/utils/workbenchKeys';
+
+const TOOL_KEYS: Partial<Record<string, CanvasTool>> = { v: 'select', h: 'hand', z: 'zoom' };
 
 export function WorkbenchPage() {
   const currentProject = useProjectStore((s) => s.currentProject);
@@ -42,6 +45,9 @@ export function WorkbenchPage() {
   const duplicateModules = useProjectStore((s) => s.duplicateModules);
   const pasteModules = useProjectStore((s) => s.pasteModules);
   const deleteModules = useProjectStore((s) => s.deleteModules);
+  const groupModules = useProjectStore((s) => s.groupModules);
+  const ungroupModules = useProjectStore((s) => s.ungroupModules);
+  const reorderZIndex = useProjectStore((s) => s.reorderZIndex);
   const saveNow = useProjectStore((s) => s.saveNow);
   const undo = useProjectStore((s) => s.undo);
   const redo = useProjectStore((s) => s.redo);
@@ -52,6 +58,8 @@ export function WorkbenchPage() {
   const setActiveSlotId = useEditorStore((s) => s.setActiveSlotId);
   const clipboard = useEditorStore((s) => s.clipboard);
   const setClipboard = useEditorStore((s) => s.setClipboard);
+  const setCanvasTool = useEditorStore((s) => s.setCanvasTool);
+  const requestView = useEditorStore((s) => s.requestView);
   const leftPanelOpen = useEditorStore((s) => s.leftPanelOpen);
   const rightPanelOpen = useEditorStore((s) => s.rightPanelOpen);
   const pagesBarOpen = useEditorStore((s) => s.pagesBarOpen);
@@ -100,67 +108,92 @@ export function WorkbenchPage() {
   useEffect(() => {
     if (!activeBoard) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const isEditingInput =
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable);
-
+      if (e.defaultPrevented || e.isComposing) return;
       const meta = e.ctrlKey || e.metaKey;
-      if (meta && e.key.toLowerCase() === 's') {
+      const key = e.key.toLowerCase();
+      if (meta && !e.altKey && key === 's') {
         e.preventDefault();
         void saveNow();
         return;
       }
 
-      if (isEditingInput) return;
+      if (ignoresWorkbenchKeys(e)) return;
 
-      if (e.key === '?') {
+      const plain = !meta && !e.altKey;
+      const tool = plain && !e.shiftKey ? TOOL_KEYS[key] : undefined;
+      if (tool) {
+        e.preventDefault();
+        setCanvasTool(tool);
+        return;
+      }
+      if (meta && !e.altKey && !e.shiftKey && (key === '0' || key === '1')) {
+        e.preventDefault();
+        requestView(key === '0' ? { type: 'fit' } : { type: 'zoom', zoom: 1 });
+        return;
+      }
+      if (!e.altKey && (key === '+' || key === '=' || key === '-')) {
+        e.preventDefault();
+        const zoom = useEditorStore.getState().zoom;
+        requestView({ type: 'zoom', zoom: zoom * (key === '-' ? 1 / 1.25 : 1.25) });
+        return;
+      }
+      if (meta && !e.altKey && key === 'g' && selectedModuleIds.length > 0) {
+        e.preventDefault();
+        if (e.shiftKey) ungroupModules(selectedModuleIds);
+        else groupModules(selectedModuleIds);
+        return;
+      }
+      if (meta && !e.altKey && selectedModuleIds.length > 0 && (e.code === 'BracketLeft' || e.code === 'BracketRight')) {
+        e.preventDefault();
+        const forward = e.code === 'BracketRight';
+        reorderZIndex(selectedModuleIds, forward ? (e.shiftKey ? 'front' : 'forward') : (e.shiftKey ? 'back' : 'backward'));
+        return;
+      }
+
+      if (plain && e.key === '?') {
         e.preventDefault();
         setShortcutsOpen(true);
         return;
       }
       // Panel toggles. Backslash is the Figma-style "hide UI" key; the brackets
       // give per-panel control for when only one side is in the way.
-      if (e.key === '\\') {
+      if (plain && e.key === '\\') {
         e.preventDefault();
         toggleAllPanels();
         return;
       }
-      if (e.key === '[') {
+      if (plain && e.key === '[') {
         e.preventDefault();
         toggleLeftPanel();
         return;
       }
-      if (e.key === ']') {
+      if (plain && e.key === ']') {
         e.preventDefault();
         toggleRightPanel();
         return;
       }
-      if (e.key === '`') {
+      if (plain && e.key === '`') {
         e.preventDefault();
         togglePagesBar();
         return;
       }
-      if (meta && e.key.toLowerCase() === 'z') {
+      if (meta && key === 'z') {
         e.preventDefault();
         if (e.shiftKey) redo();
         else undo();
         return;
       }
-      if (meta && e.key.toLowerCase() === 'y') {
+      if (meta && key === 'y') {
         e.preventDefault();
         redo();
         return;
       }
-      if (meta && e.key.toLowerCase() === 'a') {
+      if (meta && key === 'a') {
         e.preventDefault();
-        selectModules(activeBoard.modules.map((m) => m.id));
+        selectModules(activeBoard.modules.filter((m) => m.visible).map((m) => m.id));
         return;
       }
-      if (meta && e.key.toLowerCase() === 'c' && selectedModuleIds.length > 0) {
+      if (meta && key === 'c' && selectedModuleIds.length > 0) {
         e.preventDefault();
         const mods = activeBoard.modules.filter((m) =>
           selectedModuleIds.includes(m.id),
@@ -168,13 +201,13 @@ export function WorkbenchPage() {
         setClipboard(mods);
         return;
       }
-      if (meta && e.key.toLowerCase() === 'v' && clipboard.length > 0) {
+      if (meta && key === 'v' && clipboard.length > 0) {
         e.preventDefault();
         const ids = pasteModules(clipboard);
         if (ids.length > 0) selectModules(ids);
         return;
       }
-      if (meta && e.key.toLowerCase() === 'd' && selectedModuleIds.length > 0) {
+      if (meta && key === 'd' && selectedModuleIds.length > 0) {
         e.preventDefault();
         const ids = duplicateModules(selectedModuleIds);
         if (ids.length > 0) selectModules(ids);
@@ -190,21 +223,22 @@ export function WorkbenchPage() {
         return;
       }
       if (e.key === 'Escape') {
+        setCanvasTool('select');
         clearSelection();
         return;
       }
       if (
-        selectedModuleIds.length > 0 &&
+        plain && selectedModuleIds.length > 0 &&
         ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)
       ) {
         e.preventDefault();
-        const step = e.shiftKey ? 4 : 1;
+        const step = e.shiftKey ? activeBoard.gridSpacingMm : 1;
         const dx =
           e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
         const dy =
           e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
         const updates = activeBoard.modules
-          .filter((m) => selectedModuleIds.includes(m.id) && !m.locked)
+          .filter((m) => selectedModuleIds.includes(m.id) && m.visible && !m.locked)
           .map((m) => ({
             id: m.id,
             patch: {
@@ -229,8 +263,13 @@ export function WorkbenchPage() {
     pasteModules,
     duplicateModules,
     deleteModules,
+    groupModules,
+    ungroupModules,
+    reorderZIndex,
     selectModules,
     clearSelection,
+    setCanvasTool,
+    requestView,
     updateModulesBatch,
     toggleAllPanels,
     toggleLeftPanel,

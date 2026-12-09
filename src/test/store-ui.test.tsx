@@ -208,6 +208,20 @@ describe('UI Components Integration', () => {
     expect(screen.getByText('展板交付质检评分')).toBeInTheDocument();
   });
 
+  it('switches workbench tools with H, Z and V and leaves a typing field in control of its input', async () => {
+    await useProjectStore.getState().openProject('proj_sample_series');
+    render(<WorkbenchPage />);
+
+    fireEvent.keyDown(window, { key: 'h' });
+    expect(screen.getByRole('button', { name: '平移画布' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.keyDown(window, { key: 'z' });
+    expect(screen.getByRole('button', { name: '缩放工具' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.keyDown(window, { key: 'v' });
+    expect(screen.getByRole('button', { name: '选择工具' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.keyDown(screen.getByRole('textbox', { name: '搜索模块' }), { key: 'h' });
+    expect(screen.getByRole('button', { name: '选择工具' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('collapses each side panel to a rail and restores it', async () => {
     await useProjectStore.getState().openProject('proj_sample_series');
     render(<WorkbenchPage />);

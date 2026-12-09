@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 interface CommitInputProps {
@@ -25,12 +25,14 @@ export function CommitInput({
   'aria-label': ariaLabel,
 }: CommitInputProps) {
   const [draft, setDraft] = useState<string | null>(null);
+  const cancelled = useRef(false);
   const current = draft ?? value;
 
   const commit = () => {
-    if (draft !== null && draft !== value) {
+    if (!cancelled.current && draft !== null && draft !== value) {
       onCommit(draft);
     }
+    cancelled.current = false;
     setDraft(null);
   };
 
@@ -46,9 +48,11 @@ export function CommitInput({
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
+          e.preventDefault();
           e.currentTarget.blur();
         } else if (e.key === 'Escape') {
-          setDraft(null);
+          e.preventDefault();
+          cancelled.current = true;
           e.currentTarget.blur();
         }
       }}

@@ -3,6 +3,8 @@ import {
   alignModules,
   distributeModules,
   reorderModuleZIndex,
+  type AlignmentTarget,
+  type DistributionOptions,
 } from '@/engine/canvas';
 import { clampRectToBoard, findNonOverlappingSpot } from '@/engine/collision';
 import { createGenerationDraft, type GenerationProjectOptions } from '@/engine/generation';
@@ -153,8 +155,8 @@ interface ProjectStoreState {
   toggleLockModules: (ids: string[]) => void;
   groupModules: (ids: string[]) => void;
   ungroupModules: (ids: string[]) => void;
-  alignSelected: (ids: string[], direction: AlignDirection) => void;
-  distributeSelected: (ids: string[], axis: DistributeAxis) => void;
+  alignSelected: (ids: string[], direction: AlignDirection, target?: AlignmentTarget) => void;
+  distributeSelected: (ids: string[], axis: DistributeAxis, options?: DistributionOptions) => void;
   reorderZIndex: (ids: string[], action: 'front' | 'back' | 'forward' | 'backward') => void;
   applyTemplateToActiveBoard: (template: Template) => void;
 
@@ -381,6 +383,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       const board = getActiveBoardFromProject(project);
       if (!board) return project;
       const nextBoard = mutator(board, project);
+      if (nextBoard === board) return project;
       return {
         ...project,
         boards: project.boards.map((b) => (b.id === board.id ? nextBoard : b)),
@@ -990,18 +993,18 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       });
     },
 
-    alignSelected: (ids, direction) => {
-      mutateActiveBoard((board) => ({
-        ...board,
-        modules: alignModules(board.modules, ids, direction, board),
-      }));
+    alignSelected: (ids, direction, target) => {
+      mutateActiveBoard((board) => {
+        const modules = alignModules(board.modules, ids, direction, board, target);
+        return modules === board.modules ? board : { ...board, modules };
+      });
     },
 
-    distributeSelected: (ids, axis) => {
-      mutateActiveBoard((board) => ({
-        ...board,
-        modules: distributeModules(board.modules, ids, axis),
-      }));
+    distributeSelected: (ids, axis, options) => {
+      mutateActiveBoard((board) => {
+        const modules = distributeModules(board.modules, ids, axis, options);
+        return modules === board.modules ? board : { ...board, modules };
+      });
     },
 
     reorderZIndex: (ids, action) => {

@@ -21,6 +21,7 @@ import {
   CANVAS_UI_COLORS,
   computeFitZoom,
   computeModuleSlotRects,
+  zoomCanvasAt,
 } from '@/engine/canvas';
 import { boxesOverlap } from '@/engine/collision';
 import { ensureBoardFonts } from '@/engine/fontCheck';
@@ -33,16 +34,17 @@ import type { Board } from '@/schemas/board';
 import type { ModuleDefinition, ModuleInstance } from '@/schemas/module';
 import type { Asset, Theme } from '@/schemas/project';
 import { getFontStack } from '@/services/fonts';
-import { useEditorStore } from '@/store/editorStore';
+import { useEditorStore, type CanvasViewRequest } from '@/store/editorStore';
 import { useProjectStore } from '@/store/projectStore';
+import { getRectAabb, mergeAabbs } from '@/utils/geometry';
 import { readImageFileAsDataUrl } from '@/utils/image';
 import {
   mmToStagePx,
   ptToStagePx,
   roundMm,
-  STAGE_PX_PER_MM,
   stagePxToMm,
 } from '@/utils/units';
+import { ignoresWorkbenchKeys } from '@/utils/workbenchKeys';
 import { BoardRulers } from './BoardRulers';
 import { ModuleNode } from './ModuleNode';
 import { SnapGuidesLayer } from './SnapGuidesLayer';
@@ -97,8 +99,9 @@ export function BoardCanvas({
   const showRulers = useEditorStore((s) => s.showRulers);
   const snapGuides = useEditorStore((s) => s.snapGuides);
   const spacingGuides = useEditorStore((s) => s.spacingGuides);
-  const isPanningMode = useEditorStore((s) => s.isPanningMode);
-  const fitVersion = useEditorStore((s) => s.fitVersion);
+  const canvasTool = useEditorStore((s) => s.canvasTool);
+  const viewRequest = useEditorStore((s) => s.viewRequest);
+  const alignmentTarget = useEditorStore((s) => s.alignmentTarget);
   const fontEpoch = useEditorStore((s) => s.fontEpoch);
   const styleClipboard = useEditorStore((s) => s.styleClipboard);
 
@@ -106,7 +109,7 @@ export function BoardCanvas({
   const toggleModuleSelection = useEditorStore((s) => s.toggleModuleSelection);
   const clearSelection = useEditorStore((s) => s.clearSelection);
   const setActiveSlotId = useEditorStore((s) => s.setActiveSlotId);
-  const setZoom = useEditorStore((s) => s.setZoom);
+  const setCanvasView = useEditorStore((s) => s.setCanvasView);
   const setPan = useEditorStore((s) => s.setPan);
   const setGuides = useEditorStore((s) => s.setGuides);
   const clearGuides = useEditorStore((s) => s.clearGuides);
@@ -127,8 +130,10 @@ export function BoardCanvas({
   const duplicateModules = useProjectStore((s) => s.duplicateModules);
   const deleteModules = useProjectStore((s) => s.deleteModules);
 
-  const [viewport, setViewport] = useState({ width: 900, height: 680 });
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [spacePressed, setSpacePressed] = useState(false);
+  const panModeActive = canvasTool === 'hand' || spacePressed;
+  const zoomToolActive = canvasTool === 'zoom' && !panModeActive;
   const [cursorMm, setCursorMm] = useState<{ x: number; y: number } | null>(
     null,
   );
@@ -160,7 +165,19 @@ export function BoardCanvas({
       hPx: number;
     }>;
   } | null>(null);
-  const marqueeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const marqueeStartRef = useRef<{
+    x: number;
+    y: number;
+    selectedIds: string[];
+    zooming: boolean;
+    zoomOut: boolean;
+  } | null>(null);
+  const previousViewRef = useRef<{
+    boardKey: string;
+    width: number;
+    height: number;
+    request: CanvasViewRequest | null;
+  } | null>(null);
 
   const registerNode = useCallback((id: string, node: Konva.Group | null) => {
     if (node) nodeRefs.current.set(id, node);
@@ -170,29 +187,22 @@ export function BoardCanvas({
   const boardWpx = mmToStagePx(board.widthMm);
   const boardHpx = mmToStagePx(board.heightMm);
 
-  const fitBoard = useCallback(() => {
+  const fitCanvasRect = useCallback((rect: { x: number; y: number; width: number; height: number }, maxZoom = 8) => {
     const nextZoom = computeFitZoom(
-      board.widthMm,
-      board.heightMm,
+      rect.width,
+      rect.height,
       viewport.width,
       viewport.height,
-      STAGE_PX_PER_MM,
+      1,
       54,
+      maxZoom,
     );
-    const nextPanX = Math.round((viewport.width - boardWpx * nextZoom) / 2);
-    const nextPanY = Math.round((viewport.height - boardHpx * nextZoom) / 2);
-    setZoom(nextZoom);
-    setPan(Math.max(36, nextPanX), Math.max(42, nextPanY));
-  }, [
-    board.widthMm,
-    board.heightMm,
-    boardWpx,
-    boardHpx,
-    viewport.width,
-    viewport.height,
-    setZoom,
-    setPan,
-  ]);
+    setCanvasView({
+      zoom: nextZoom,
+      panX: viewport.width / 2 - (rect.x + rect.width / 2) * nextZoom,
+      panY: viewport.height / 2 - (rect.y + rect.height / 2) * nextZoom,
+    });
+  }, [viewport, setCanvasView]);
 
   useEffect(() => {
     const el = canvasWrapperRef.current;
@@ -200,7 +210,9 @@ export function BoardCanvas({
     const updateSize = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width > 50 && rect.height > 50) {
-        setViewport({ width: rect.width, height: rect.height });
+        setViewport((size) => size.width === rect.width && size.height === rect.height
+          ? size
+          : { width: rect.width, height: rect.height });
       }
     };
     updateSize();
@@ -210,8 +222,29 @@ export function BoardCanvas({
   }, [canvasWrapperRef]);
 
   useEffect(() => {
-    fitBoard();
-  }, [board.id, board.widthMm, board.heightMm, fitVersion, fitBoard]);
+    if (!viewport.width || !viewport.height) return;
+    const boardKey = `${board.id}:${board.widthMm}:${board.heightMm}`;
+    const previous = previousViewRef.current;
+    previousViewRef.current = { boardKey, ...viewport, request: viewRequest };
+    const nextRequest = previous?.request !== viewRequest ? viewRequest : null;
+
+    if (!previous || previous.boardKey !== boardKey || nextRequest?.type === 'fit') {
+      fitCanvasRect({ x: 0, y: 0, width: boardWpx, height: boardHpx }, 1.5);
+      return;
+    }
+
+    const editor = useEditorStore.getState();
+    if (nextRequest?.type === 'zoom') {
+      setCanvasView(zoomCanvasAt(editor, nextRequest.zoom, { x: viewport.width / 2, y: viewport.height / 2 }));
+    } else if (nextRequest?.type === 'selection') {
+      const box = mergeAabbs(board.modules.filter((mod) => mod.visible && editor.selectedModuleIds.includes(mod.id)).map(getRectAabb));
+      if (box) {
+        fitCanvasRect({ x: mmToStagePx(box.minX), y: mmToStagePx(box.minY), width: mmToStagePx(box.width), height: mmToStagePx(box.height) });
+      }
+    } else if (previous.width !== viewport.width || previous.height !== viewport.height) {
+      setPan(editor.panX + (viewport.width - previous.width) / 2, editor.panY + (viewport.height - previous.height) / 2);
+    }
+  }, [board, boardHpx, boardWpx, fitCanvasRect, setCanvasView, setPan, viewport, viewRequest]);
 
   // Load bundled fonts referenced by the active board on open / text edit so
   // Konva never stays stuck on fallback faces until FontSelect is opened.
@@ -259,32 +292,36 @@ export function BoardCanvas({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.code === 'Space' &&
-        document.activeElement?.tagName !== 'INPUT' &&
-        document.activeElement?.tagName !== 'TEXTAREA'
-      ) {
-        setSpacePressed(true);
-      }
+      if (e.code !== 'Space' || e.altKey || e.ctrlKey || e.metaKey || ignoresWorkbenchKeys(e)) return;
+      if (e.target instanceof HTMLElement && e.target.closest('button, a[href]')) return;
+      e.preventDefault();
+      setSpacePressed(true);
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'Space') setSpacePressed(false);
     };
     const closeMenu = () => setContextMenu(null);
+    const releaseTemporaryTools = () => {
+      setSpacePressed(false);
+      marqueeStartRef.current = null;
+      setMarquee(null);
+    };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('click', closeMenu);
+    window.addEventListener('blur', releaseTemporaryTools);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('click', closeMenu);
+      window.removeEventListener('blur', releaseTemporaryTools);
     };
   }, []);
 
   useEffect(() => {
     const tr = transformerRef.current;
     if (!tr) return;
-    const nodes = selectedModuleIds
+    const nodes = (panModeActive || zoomToolActive ? [] : selectedModuleIds)
       .map((id) => {
         const mod = board.modules.find((m) => m.id === id);
         if (!mod || mod.locked || !mod.visible) return null;
@@ -293,7 +330,7 @@ export function BoardCanvas({
       .filter((n): n is Konva.Group => Boolean(n));
     tr.nodes(nodes);
     tr.getLayer()?.batchDraw();
-  }, [selectedModuleIds, board.modules]);
+  }, [selectedModuleIds, board.modules, panModeActive, zoomToolActive]);
 
   // Handle dnd-kit drops for BOTH catalog modules and IP Asset Library items!
   useDndMonitor({
@@ -425,7 +462,7 @@ export function BoardCanvas({
       const shift = 'shiftKey' in e.evt ? e.evt.shiftKey : false;
       if (mod.groupId && !shift) {
         const groupIds = board.modules
-          .filter((m) => m.groupId === mod.groupId)
+          .filter((m) => m.visible && m.groupId === mod.groupId)
           .map((m) => m.id);
         selectModules(groupIds);
         return;
@@ -651,46 +688,40 @@ export function BoardCanvas({
 
   const handleWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
     e.evt.preventDefault();
-    const stage = stageRef.current;
-    if (!stage) return;
-    const pointer = stage.getPointerPosition();
-    if (!pointer) return;
-    const oldZoom = zoom;
-    const scaleBy = 1.08;
-    const direction = e.evt.deltaY > 0 ? -1 : 1;
-    const nextZoom = Math.min(
-      2.5,
-      Math.max(0.15, direction > 0 ? oldZoom * scaleBy : oldZoom / scaleBy),
-    );
-    const mousePointTo = {
-      x: (pointer.x - panX) / oldZoom,
-      y: (pointer.y - panY) / oldZoom,
-    };
-    setZoom(nextZoom);
-    setPan(
-      pointer.x - mousePointTo.x * nextZoom,
-      pointer.y - mousePointTo.y * nextZoom,
-    );
+    const pointer = stageRef.current?.getPointerPosition();
+    if (!pointer || !e.evt.deltaY) return;
+    const view = useEditorStore.getState();
+    setCanvasView(zoomCanvasAt(view, view.zoom * (e.evt.deltaY > 0 ? 1 / 1.12 : 1.12), pointer));
   };
 
-  const panModeActive = isPanningMode || spacePressed;
+  const syncStagePan = (e: Konva.KonvaEventObject<DragEvent>) => {
+    if (e.target === stageRef.current) setPan(e.target.x(), e.target.y());
+  };
 
   const handleStageMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
     setContextMenu(null);
+    if (e.evt.button !== 0) return;
+    canvasWrapperRef.current?.focus({ preventScroll: true });
     if (panModeActive) return;
     const target = e.target;
     const clickedEmpty =
       target === stageRef.current || target.name() === 'board-paper-bg';
-    if (!clickedEmpty) return;
-
-    clearSelection();
+    if (!clickedEmpty && !zoomToolActive) return;
     const stage = stageRef.current;
     if (!stage) return;
     const pos = stage.getPointerPosition();
     if (!pos) return;
     const stageX = (pos.x - panX) / zoom;
     const stageY = (pos.y - panY) / zoom;
-    marqueeStartRef.current = { x: stageX, y: stageY };
+    const baseSelection = e.evt.shiftKey ? selectedModuleIds : [];
+    if (!zoomToolActive && !e.evt.shiftKey) clearSelection();
+    marqueeStartRef.current = {
+      x: stageX,
+      y: stageY,
+      selectedIds: baseSelection,
+      zooming: zoomToolActive,
+      zoomOut: e.evt.altKey,
+    };
     setMarquee({ x: stageX, y: stageY, width: 0, height: 0 });
   };
 
@@ -717,21 +748,37 @@ export function BoardCanvas({
   };
 
   const handleStageMouseUp = () => {
-    if (!marqueeStartRef.current) return;
+    const start = marqueeStartRef.current;
+    if (!start) return;
     marqueeStartRef.current = null;
-    if (marquee && marquee.width > 4 && marquee.height > 4) {
+    setMarquee(null);
+    if (panModeActive) return;
+    const pointer = stageRef.current?.getPointerPosition();
+    if (!pointer) return;
+    const x = (pointer.x - panX) / zoom;
+    const y = (pointer.y - panY) / zoom;
+    const rect = { x: Math.min(start.x, x), y: Math.min(start.y, y), width: Math.abs(x - start.x), height: Math.abs(y - start.y) };
+    const drawn = rect.width * zoom > 5 && rect.height * zoom > 5;
+
+    if (start.zooming) {
+      if (drawn && !start.zoomOut) {
+        fitCanvasRect(rect);
+      } else {
+        const view = useEditorStore.getState();
+        setCanvasView(zoomCanvasAt(view, view.zoom * (start.zoomOut ? 1 / 1.35 : 1.35), pointer));
+      }
+    } else if (drawn) {
       const boxMm = {
-        xMm: stagePxToMm(marquee.x),
-        yMm: stagePxToMm(marquee.y),
-        widthMm: stagePxToMm(marquee.width),
-        heightMm: stagePxToMm(marquee.height),
+        xMm: stagePxToMm(rect.x),
+        yMm: stagePxToMm(rect.y),
+        widthMm: stagePxToMm(rect.width),
+        heightMm: stagePxToMm(rect.height),
       };
       const hits = board.modules
         .filter((m) => m.visible && boxesOverlap(m, boxMm, 0))
         .map((m) => m.id);
-      if (hits.length > 0) selectModules(hits);
+      selectModules([...new Set([...start.selectedIds, ...hits])]);
     }
-    setMarquee(null);
   };
 
   const handleNativeFileDrop = async (e: React.DragEvent<HTMLDivElement>) => {
@@ -842,9 +889,15 @@ export function BoardCanvas({
           if (e.dataTransfer.types.includes('Files')) e.preventDefault();
         }}
         onDrop={handleNativeFileDrop}
-        onMouseLeave={() => setCursorMm(null)}
-        className={`canvas-drafting-mat relative min-h-0 flex-1 overflow-hidden select-none ${
-          panModeActive ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
+        tabIndex={0}
+        aria-label="展板画布操作区"
+        onMouseLeave={() => {
+          setCursorMm(null);
+          marqueeStartRef.current = null;
+          setMarquee(null);
+        }}
+        className={`canvas-drafting-mat relative min-h-0 flex-1 overflow-hidden select-none outline-none ${
+          panModeActive ? 'cursor-grab active:cursor-grabbing' : zoomToolActive ? 'cursor-zoom-in' : 'cursor-default'
         } ${isOver ? 'ring-2 ring-inset ring-[var(--accent)]/60' : ''}`}
       >
         {showRulers && (
@@ -884,15 +937,18 @@ export function BoardCanvas({
           x={panX}
           y={panY}
           draggable={panModeActive}
-          onDragEnd={(e) => {
-            if (e.target === stageRef.current) {
-              setPan(e.target.x(), e.target.y());
-            }
-          }}
+          onDragMove={syncStagePan}
+          onDragEnd={syncStagePan}
           onWheel={handleWheel}
           onMouseDown={handleStageMouseDown}
           onMouseMove={handleStageMouseMove}
           onMouseUp={handleStageMouseUp}
+          onTap={() => {
+            const pointer = stageRef.current?.getPointerPosition();
+            if (!zoomToolActive || !pointer) return;
+            const view = useEditorStore.getState();
+            setCanvasView(zoomCanvasAt(view, view.zoom * 1.35, pointer));
+          }}
         >
           <Layer>
             {/* Optional Print Bleed Outer Sheet */}
@@ -1080,13 +1136,14 @@ export function BoardCanvas({
           </Layer>
 
           {/* Modules & Transformer Layer */}
-          <Layer>
+          <Layer listening={!panModeActive && !zoomToolActive}>
             {sortedModules.map((mod) => (
               <ModuleNode
                 key={mod.id}
                 module={mod}
                 assets={assets}
                 isSelected={selectedModuleIds.includes(mod.id)}
+                isAlignmentKey={typeof alignmentTarget === 'object' && alignmentTarget?.keyObjectId === mod.id && selectedModuleIds.includes(mod.id)}
                 activeSlotId={activeSlotId}
                 registerNode={registerNode}
                 onSelect={(e) => handleModuleSelect(mod, e)}
@@ -1126,6 +1183,9 @@ export function BoardCanvas({
               }}
             />
 
+          </Layer>
+
+          <Layer listening={false}>
             {marquee && (
               <Rect
                 listening={false}
