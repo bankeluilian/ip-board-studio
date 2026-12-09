@@ -132,7 +132,7 @@ export function ModuleLibraryPanel({
   );
   const updateModule = useProjectStore((s) => s.updateModule);
   const toggleLockModules = useProjectStore((s) => s.toggleLockModules);
-  const assetCount = useProjectStore((s) => s.assets.length);
+  const assetCount = useProjectStore((s) => s.assets.filter((asset) => !asset.finishedBoardId).length);
 
   const filteredCategories = useMemo(() => {
     const q = search.trim().toLowerCase();

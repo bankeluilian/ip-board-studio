@@ -45,6 +45,7 @@ export const AssetSchema = z.object({
   height: z.number().int().min(1),
   dataUrl: z.string().min(1),
   createdAt: z.number().int(),
+  finishedBoardId: z.string().optional(),
 });
 
 export type Asset = z.infer<typeof AssetSchema>;

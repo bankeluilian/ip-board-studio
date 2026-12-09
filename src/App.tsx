@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NewProjectModal } from '@/components/editor/NewProjectModal';
+import { StartBoardModal } from '@/components/editor/StartBoardModal';
 import { TopNav } from '@/components/layout/TopNav';
 import { ExportPage } from '@/components/pages/ExportPage';
 import { HomePage } from '@/components/pages/HomePage';
@@ -16,6 +17,7 @@ export default function App() {
   const hasUnsavedChanges = useProjectStore((s) => s.hasUnsavedChanges);
   const activeRoute = useEditorStore((s) => s.activeRoute);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const [startBoardOpen, setStartBoardOpen] = useState(false);
 
   useEffect(() => {
     void initialize();
@@ -45,7 +47,7 @@ export default function App() {
           ) : (
             <>
               {activeRoute === 'home' && (
-                <HomePage onOpenNewProject={() => setNewProjectOpen(true)} />
+                <HomePage onOpenNewProject={() => setNewProjectOpen(true)} onStartBoard={() => setStartBoardOpen(true)} />
               )}
               {activeRoute === 'projects' && (
                 <ProjectsPage onOpenNewProject={() => setNewProjectOpen(true)} />
@@ -61,6 +63,7 @@ export default function App() {
           open={newProjectOpen}
           onOpenChange={setNewProjectOpen}
         />
+        {startBoardOpen && <StartBoardModal onClose={() => setStartBoardOpen(false)} />}
       </div>
     </TooltipProvider>
   );

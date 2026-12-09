@@ -19,6 +19,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { FinishedBoardPanel } from '@/components/pages/FinishedBoardPanel';
+import { GenerationSources } from '@/components/pages/GenerationSources';
 import {
   FontStatusPanel,
   type FontCheckScope,
@@ -28,14 +30,17 @@ import {
   type FontCheckReport,
 } from '@/engine/fontCheck';
 import {
+  downloadOriginalImage,
   exportBoardAsPng,
   exportBoardPromptTxt,
   exportBoardsAsPdf,
+  exportGenerationMaterialsZip,
   exportLayoutBlueprintJson,
   exportProjectJson,
   exportSeriesBatchZip,
   renderBoardToDataUrl,
 } from '@/engine/export';
+import { getCharacterReference, getLayoutReference } from '@/engine/generation';
 import { buildBoardPrompt } from '@/engine/promptBuilder';
 import { useProjectStore } from '@/store/projectStore';
 import { mmToExportPx } from '@/utils/units';
@@ -77,13 +82,21 @@ export function ExportPage() {
     );
   }, [currentProject, selectedBoardId]);
 
+  const layoutReference = selectedBoard ? getLayoutReference(selectedBoard, assets) : undefined;
+  const originalPreview = layoutOnly ? layoutReference : undefined;
+  const characterReference = useMemo(() => currentProject
+    ? getCharacterReference(currentProject, new Map(
+      assets.filter((asset) => asset.projectId === currentProject.id).map((asset) => [asset.id, asset]),
+    ))
+    : undefined, [currentProject, assets]);
+
   const previewKey =
     currentProject && selectedBoard
       ? `${currentProject.id}:${selectedBoard.id}:${currentProject.updatedAt}:${includeBleed}:${exportMode}:${previewAttempt}`
       : '';
 
   useEffect(() => {
-    if (!currentProject || !selectedBoard || !previewKey) return;
+    if (!currentProject || !selectedBoard || !previewKey || originalPreview) return;
     let cancelled = false;
     void renderBoardToDataUrl(
       selectedBoard,
@@ -103,9 +116,11 @@ export function ExportPage() {
     return () => {
       cancelled = true;
     };
-  }, [currentProject, selectedBoard, assets, includeBleed, layoutOnly, previewKey]);
+  }, [currentProject, selectedBoard, assets, includeBleed, layoutOnly, originalPreview, previewKey]);
 
-  const currentPreview = previewData?.key === previewKey ? previewData : null;
+  const currentPreview = originalPreview
+    ? { key: previewKey, url: originalPreview.dataUrl }
+    : previewData?.key === previewKey ? previewData : null;
   const renderingPreview = currentPreview === null;
 
   const boardCount = currentProject?.boards.length ?? 0;
@@ -241,7 +256,7 @@ export function ExportPage() {
                 className="inline-flex rounded-md bg-[var(--surface-canvas)] p-0.5"
               >
                 {([
-                  ['layout-only', '灰度排版参考图'],
+                  ['layout-only', layoutReference ? '外部版式参考图' : '灰度排版参考图'],
                   ['full', '当前画布'],
                 ] as const).map(([mode, label]) => (
                   <button
@@ -286,11 +301,11 @@ export function ExportPage() {
             <div className="space-y-2.5 px-3.5 py-3 lg:px-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="studio-tabular text-xs text-[var(--text-muted)]">
-                  {selectedBoard.widthMm + bleedDelta} × {selectedBoard.heightMm + bleedDelta} 毫米
-                  <span className="mx-1.5" aria-hidden="true">·</span>
-                  {pxW} × {pxH} 像素
+                  {originalPreview
+                    ? `参考原图 · ${originalPreview.width} × ${originalPreview.height} 像素`
+                    : `${selectedBoard.widthMm + bleedDelta} × ${selectedBoard.heightMm + bleedDelta} 毫米 · ${pxW} × ${pxH} 像素`}
                 </p>
-                {selectedBoard.bleedMm > 0 && (
+                {!originalPreview && selectedBoard.bleedMm > 0 && (
                   <label className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
                     加 {selectedBoard.bleedMm}mm 出血
                     <Switch checked={includeBleed} onCheckedChange={setIncludeBleed} />
@@ -298,7 +313,7 @@ export function ExportPage() {
                 )}
               </div>
               <div className="flex min-w-0 gap-2">
-                <Select value={String(pngDpi)} onValueChange={(value) => setPngDpi(Number(value) as 150 | 300)}>
+                {!originalPreview && <Select value={String(pngDpi)} onValueChange={(value) => setPngDpi(Number(value) as 150 | 300)}>
                   <SelectTrigger aria-label="PNG 分辨率" className="h-9 w-[93px] shrink-0 rounded-md">
                     <SelectValue />
                   </SelectTrigger>
@@ -306,18 +321,20 @@ export function ExportPage() {
                     <SelectItem value="300">300 DPI</SelectItem>
                     <SelectItem value="150">150 DPI</SelectItem>
                   </SelectContent>
-                </Select>
+                </Select>}
                 <Button
                   size="lg"
                   variant="outline"
                   className="flex-1"
                   disabled={Boolean(exportingTask)}
-                  onClick={() => void download('png', 'PNG ', () =>
-                    exportBoardAsPng(currentProject, selectedBoard, assets, pngDpi, includeBleed, layoutOnly),
+                  onClick={() => void download('png', originalPreview ? '参考原图' : 'PNG ', () =>
+                    originalPreview
+                      ? downloadOriginalImage(originalPreview)
+                      : exportBoardAsPng(currentProject, selectedBoard, assets, pngDpi, includeBleed, layoutOnly),
                   )}
                 >
                   <Download className="size-4 shrink-0" aria-hidden="true" />
-                  {exportingTask === 'png' ? '正在导出 PNG' : layoutOnly ? '下载参考图 PNG' : '下载画布 PNG'}
+                  {exportingTask === 'png' ? '正在下载' : originalPreview ? '下载参考原图' : layoutOnly ? '下载参考图 PNG' : '下载画布 PNG'}
                 </Button>
               </div>
             </div>
@@ -333,10 +350,22 @@ export function ExportPage() {
               </span>
               <h2 id="finished-prompt-title" className="text-lg font-semibold">AI 成品提示词</h2>
             </div>
+            <GenerationSources key={selectedBoard.id} board={selectedBoard} layout={layoutReference} character={characterReference} />
             <div className="mt-3 flex flex-wrap gap-2">
               <Button
                 size="lg"
                 className="min-w-0 flex-1"
+                disabled={Boolean(exportingTask)}
+                onClick={() => void download('materials', '生图材料', () =>
+                  exportGenerationMaterialsZip(currentProject, selectedBoard, assets),
+                )}
+              >
+                <FolderArchive className="size-4" aria-hidden="true" />
+                {exportingTask === 'materials' ? '正在准备材料' : '下载生图材料'}
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
                 onClick={() => void copyPrompt()}
               >
                 {promptCopied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
@@ -353,7 +382,7 @@ export function ExportPage() {
               </Button>
             </div>
             <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-              将提示词和版式参考图一起发给生图工具。有角色图时也一并上传。
+              解压后，将提示词和图片一起发给豆包等生图工具。
             </p>
             <div
               role="region"
@@ -365,6 +394,14 @@ export function ExportPage() {
             </div>
           </section>
         </div>
+
+        <FinishedBoardPanel
+          key={selectedBoard.id}
+          project={currentProject}
+          board={selectedBoard}
+          assets={assets}
+          referenceUrl={layoutReference?.dataUrl ?? (layoutOnly && !includeBleed ? currentPreview?.url ?? undefined : undefined)}
+        />
 
         {!layoutOnly && (
           <FontStatusPanel
@@ -391,7 +428,9 @@ export function ExportPage() {
                 <FileImage className="size-4 text-[var(--text-muted)]" aria-hidden="true" />
                 <h3 className="font-semibold">展板 PDF</h3>
               </div>
-              <p className="flex-1 text-xs text-[var(--text-muted)]">按展板实际尺寸导出，图像精度为 200 DPI。</p>
+              <p className="flex-1 text-xs text-[var(--text-muted)]">
+                按展板实际尺寸导出。画布以 200 DPI 渲染，外部参考图采用原始像素。
+              </p>
               <div className="flex flex-wrap gap-1.5">
                 <Button
                   variant="outline"

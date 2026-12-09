@@ -12,6 +12,7 @@ import type {
 import type { Asset, Project } from '@/schemas/project';
 import { roundMm } from '@/utils/units';
 import { MODULE_HEADER_HEIGHT_MM } from './canvas';
+import { getCharacterReference, getLayoutReference } from './generation';
 
 export interface CompiledBoardPrompt {
   fullPrompt: string;
@@ -280,7 +281,7 @@ function providedCopy(value: string | undefined): string | undefined {
   return text;
 }
 
-function describeGenerationBrief(project: Project, assets: ReadonlyMap<string, Asset>): string {
+function describeGenerationBrief(project: Project, assets: ReadonlyMap<string, Asset>, hasSuppliedCopy: boolean): string {
   const theme = providedCopy(project.themePrompt);
   const { characterName, englishName, identity, tagline } = project.ipProfile;
   const facts = [
@@ -296,10 +297,7 @@ function describeGenerationBrief(project: Project, assets: ReadonlyMap<string, A
       .filter((mod) => mod.visible && mod.category === 'character')
       .flatMap((mod) => mod.slots.filter((slot) => slot.type === 'image')),
   );
-  const master = (project.masterAssetId ? assets.get(project.masterAssetId) : undefined) ??
-    [...assets.values()].find((asset) => asset.isMasterLocked || asset.category === 'master') ??
-    characterImages.map((slot) => slot.assetId ? assets.get(slot.assetId) : undefined)
-      .find((asset) => asset !== undefined);
+  const master = getCharacterReference(project, assets);
   const consistent = '主视觉、三视图、表情、动作和文创应用沿用同一个角色，统一体型、服饰、标志道具和主色。';
 
   if (master) {
@@ -316,11 +314,32 @@ function describeGenerationBrief(project: Project, assets: ReadonlyMap<string, A
       slot.type === 'text' && Boolean(providedCopy(slot.text)),
     )),
   );
-  if (facts.length > 0 || hasCopy) {
+  if (facts.length > 0 || hasCopy || hasSuppliedCopy) {
     return [...facts, '缺少角色参考图时，根据已有主题和角色资料设计统一的原创形象，按照已有名称和文案延展。', consistent].join('');
   }
 
   return `角色图和角色设定都缺失时，自行创作一个原创 IP 角色，确定角色名称、身份、外观和设定故事，再根据角色设定写齐缺少的展板文案。${consistent}`;
+}
+
+function describeProvidedModuleContent(
+  mod: ModuleInstance,
+  project: Project,
+  assets: ReadonlyMap<string, Asset>,
+): string[] {
+  return mod.slots.flatMap((slot) => {
+    const section = getPanelStructuralName(mod, project);
+    if (slot.type === 'text') {
+      const copy = providedCopy(slot.text);
+      return copy ? [`在参考图对应的「${section}」区块原样排入「${copy}」。`] : [];
+    }
+    if (slot.type !== 'image') return [];
+    const asset = slot.assetId ? assets.get(slot.assetId) : undefined;
+    const caption = providedCopy(slot.caption);
+    return [
+      ...(asset ? [`在参考图对应的「${section}」区块使用随附图片「${asset.name}」。`] : []),
+      ...(caption ? [`在该区块保留图注「${caption}」。`] : []),
+    ];
+  });
 }
 
 function describeModuleHeader(mod: ModuleInstance, name: string): string {
@@ -458,8 +477,10 @@ export function buildLayoutBlueprint(project: Project, board: Board) {
   const blueprint = {
     format: 'ip-board-layout-v2',
     decoupledSpec: {
-      ipCharacter: 'EXTERNAL_REFERENCE_REQUIRED',
-      copywriting: 'EXTERNAL_TEXT_REQUIRED',
+      ipCharacter: 'USE_PROVIDED_OR_CREATE',
+      copywriting: 'USE_PROVIDED_OR_CREATE',
+      visualStyle: 'MODEL_DEFINED',
+      layoutSource: board.layoutReferenceAssetId ? 'ATTACHED_LAYOUT_IMAGE_FIRST' : 'EXPORTED_BOARD_LAYOUT',
     },
     board: {
       role: sanitizeLayoutText(board.role, project, '展板排版'),
@@ -472,7 +493,6 @@ export function buildLayoutBlueprint(project: Project, board: Board) {
       bleedMm: board.bleedMm,
       showBoardHeader: board.showBoardHeader,
       decorativeStyle: board.decorativeStyle,
-      backgroundColor: board.backgroundColor,
     },
     modules: [...board.modules]
       .filter((m) => m.visible)
@@ -511,7 +531,7 @@ export function buildLayoutBlueprint(project: Project, board: Board) {
               return { type: s.type, role, align: s.align, fontSizePt: s.fontSizePt };
             }
             swatchIdx++;
-            return { type: s.type, role: `色卡槽 ${swatchIdx}`, hex: s.hex, ratioPct: s.ratioPct };
+            return { type: s.type, role: `色卡槽 ${swatchIdx}` };
           }),
         };
       }),
@@ -528,6 +548,8 @@ export function buildBoardPrompt(
   const assets = new Map((options.assets ?? [])
     .filter((asset) => asset.projectId === project.id)
     .map((asset) => [asset.id, asset]));
+  const layoutReference = getLayoutReference(board, options.assets ?? []);
+  const suppliedCopy = board.generationCopy?.trim();
   const modules = board.modules
     .filter((mod) => mod.visible)
     .sort((a, b) => a.yMm - b.yMm || a.xMm - b.xMm || a.zIndex - b.zIndex);
@@ -548,7 +570,9 @@ export function buildBoardPrompt(
   const opening = [
     '请生成一张图文齐备、可直接交付的完整 IP 设计展板图片。',
     '严格按随本提示词上传的展板模板图排版，保持模板的标题区、分区数量和顺序、图文槽位、相对位置、大小比例、对齐和留白。',
-    '下文的坐标与槽位说明用于补充参考，版式有出入时以模板图为准。只提供文字提示时，严格按下文的坐标、网格和槽位排版。',
+    layoutReference
+      ? `以随附的「${layoutReference.name}」作为版式依据。参考图中的角色、文案和色彩仅用于识别对应的分区与槽位。按图上的实际区块逐一完成。`
+      : '下文的坐标与槽位说明用于补充参考，版式有出入时以模板图为准。只提供文字提示时，严格按下文的坐标、网格和槽位排版。',
     outputSize,
   ].join('');
   const title = providedCopy(board.headerTitle);
@@ -560,16 +584,25 @@ export function buildBoardPrompt(
 
   const paragraphs = [
     opening,
-    '角色外观以随附的角色参考图为准。按用户给出的主题、角色要求和图文素材制作，已有文案原样排入。补齐缺失的图像和文案，为每个缺字位置创作可直接上板的简体中文文案。标题区填写实际主副标题，缺少标题时根据角色名与本页用途拟写。模板中的示例图文和占位标记仅用于定位。',
-    describeGenerationBrief(project, assets),
+    '如有角色参考，角色外观以随附的角色参考图为准。按用户给出的主题、角色要求和图文素材制作，已有文案原样排入。补齐缺失的图像和文案，为每个缺字位置创作可直接上板的简体中文文案。标题区填写实际主副标题，缺少标题时根据角色名与本页用途拟写。模板中的示例图文和占位标记仅用于定位。',
+    describeGenerationBrief(project, assets, Boolean(suppliedCopy)),
+    ...(suppliedCopy ? [`请把下列正式文案逐字排进参考图对应的区块，保留原文措辞和顺序。\n${suppliedCopy}`] : []),
     '根据主题和已有角色素材自行设计配色、字体、插画风格和装饰，让整套展板的视觉语言统一。',
-    board.showBoardHeader
-      ? `在画面顶部安排主副标题，突出主标题，副标题排在下方。${boardHeading}`
-      : '从画面顶部直接开始安排内容区块。',
-    focalModule
-      ? `以「${getPanelStructuralName(focalModule, project)}」作为视觉焦点，按以下位置安排各区块。`
-      : '以角色主视觉为核心安排清晰的标题、角色档案和色卡。',
-    ...modules.map((mod) => describeModule(mod, board, project, assets)),
+    ...(layoutReference
+      ? [
+        ...(board.showBoardHeader && title ? [`在参考图的主标题区原样排入「${title}」。`] : []),
+        ...(board.showBoardHeader && subtitle ? [`在参考图的副标题区原样排入「${subtitle}」。`] : []),
+        ...modules.flatMap((mod) => describeProvidedModuleContent(mod, project, assets)),
+      ]
+      : [
+        board.showBoardHeader
+          ? `在画面顶部安排主副标题，突出主标题，副标题排在下方。${boardHeading}`
+          : '从画面顶部直接开始安排内容区块。',
+        focalModule
+          ? `以「${getPanelStructuralName(focalModule, project)}」作为视觉焦点，按以下位置安排各区块。`
+          : '以角色主视觉为核心安排清晰的标题、角色档案和色卡。',
+        ...modules.map((mod) => describeModule(mod, board, project, assets)),
+      ]),
     '逐区完成规定的图文内容，保持分区对齐和边界清楚。图中的动作、表情、视角和相应短标签一致，角色关键部位完整可见。成品文字清晰易读，坐标、占位词和说明指令留在稿外。',
   ];
 

@@ -5,6 +5,7 @@ import {
   reorderModuleZIndex,
 } from '@/engine/canvas';
 import { clampRectToBoard, findNonOverlappingSpot } from '@/engine/collision';
+import { createGenerationDraft, type GenerationProjectOptions } from '@/engine/generation';
 import {
   canRedo,
   canUndo,
@@ -97,6 +98,7 @@ interface ProjectStoreState {
     sizePreset?: BoardSizePreset,
   ) => Promise<Project | null>;
   createFromTemplate: (template: Template, projectName?: string) => Promise<Project | null>;
+  createGenerationProject: (options: GenerationProjectOptions) => Promise<Project | null>;
   importProjectBundle: (project: Project, assets: Asset[]) => Promise<Project | null>;
   createSampleProject: () => Promise<Project | null>;
   renameProject: (projectId: string, name: string) => Promise<boolean>;
@@ -114,6 +116,11 @@ interface ProjectStoreState {
   reorderBoards: (orderedIds: string[]) => void;
   replaceProjectBoards: (boards: Board[], activeBoardId?: string) => void;
   updateBoardSettings: (patch: Partial<Board>, debounceHistory?: boolean) => void;
+  updateBoardGenerationInputs: (
+    projectId: string,
+    boardId: string,
+    patch: Partial<Pick<Board, 'layoutReferenceAssetId' | 'generationCopy'>>,
+  ) => void;
   updateBoardSize: (preset: BoardSizePreset, customW?: number, customH?: number) => void;
 
   // Theme management
@@ -314,13 +321,14 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     return activateProject(project.id, assets, request);
   };
 
-  const createAndOpenProject = async (makeProject: () => Project) => {
+  const createAndOpenProject = async (makeDraft: () => { project: Project; assets?: Asset[] }) => {
     const request = ++activationRequest;
     const currentId = get().currentProject?.id;
     if (currentId && !await flushProjectSave(currentId)) return null;
     if (request !== activationRequest) return null;
-    const project = await saveStoredProject(makeProject());
-    return addProjectAndActivate(project, [], request);
+    const { project, assets = [] } = makeDraft();
+    const saved = await saveStoredProject(project, assets);
+    return addProjectAndActivate(saved, assets, request);
   };
 
   const commitProjectMutation = (
@@ -430,17 +438,20 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     },
 
     createNewProject: (name, themePrompt, sizePreset = 'A3_PORTRAIT') =>
-      createAndOpenProject(() => createEmptyProject(name, themePrompt, sizePreset)),
+      createAndOpenProject(() => ({ project: createEmptyProject(name, themePrompt, sizePreset) })),
 
     createFromTemplate: (template, projectName) =>
-      createAndOpenProject(() => createProjectFromTemplate(template, projectName)),
+      createAndOpenProject(() => ({ project: createProjectFromTemplate(template, projectName) })),
+
+    createGenerationProject: (options) =>
+      createAndOpenProject(() => createGenerationDraft(options)),
 
     importProjectBundle: (project, assets) =>
       addProjectAndActivate(project, assets, ++activationRequest),
 
     createSampleProject: () => createAndOpenProject(() => {
       const sample = createSampleSeriesProject(createId('proj'));
-      return { ...sample, name: `${sample.name}（副本）`, createdAt: Date.now() };
+      return { project: { ...sample, name: `${sample.name}（副本）`, createdAt: Date.now() } };
     }),
 
     renameProject: async (projectId, name) => {
@@ -665,6 +676,17 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         (board) => ({ ...board, ...patch }),
         debounceHistory ? { debounceHistoryMs: 400 } : undefined,
       );
+    },
+
+    updateBoardGenerationInputs: (projectId, boardId, patch) => {
+      commitProjectMutation((project) => {
+        const board = project.boards.find((b) => b.id === boardId);
+        if (!board) return project;
+        return {
+          ...project,
+          boards: project.boards.map((b) => b === board ? { ...b, ...patch } : b),
+        };
+      }, { projectId });
     },
 
     updateBoardSize: (preset, customW, customH) => {
@@ -1019,7 +1041,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
 
     addAsset: async (assetInput) => {
       const current = get().currentProject;
-      if (!current) return null;
+      if (!current || deletingProjects.has(current.id)) return null;
+      if (assetInput.finishedBoardId && !current.boards.some((board) => board.id === assetInput.finishedBoardId)) {
+        return null;
+      }
       const asset: Asset = {
         ...assetInput,
         id: createId('asset'),
@@ -1029,6 +1054,11 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         createdAt: Date.now(),
       };
       await saveStoredAsset(asset);
+      if (asset.finishedBoardId && !get().projects
+        .find((project) => project.id === current.id)?.boards.some((board) => board.id === asset.finishedBoardId)) {
+        await deleteStoredAsset(asset.id);
+        return null;
+      }
       set((state) => state.currentProject?.id === current.id
         ? { assets: [asset, ...state.assets] }
         : state);
@@ -1130,9 +1160,17 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       }));
       if (projectId) {
         commitProjectMutation(
-          (project) => project.masterAssetId === assetId
-            ? { ...project, masterAssetId: undefined }
-            : project,
+          (project) => {
+            const hasReference = project.boards.some((board) => board.layoutReferenceAssetId === assetId);
+            if (project.masterAssetId !== assetId && !hasReference) return project;
+            return {
+              ...project,
+              masterAssetId: project.masterAssetId === assetId ? undefined : project.masterAssetId,
+              boards: project.boards.map((board) => board.layoutReferenceAssetId === assetId
+                ? { ...board, layoutReferenceAssetId: undefined }
+                : board),
+            };
+          },
           { projectId, recordHistory: false },
         );
       }

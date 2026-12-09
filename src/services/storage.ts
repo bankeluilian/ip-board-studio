@@ -121,29 +121,31 @@ export async function listStoredProjects(): Promise<Project[]> {
   return valid;
 }
 
-async function persistProject(project: Project): Promise<{
+async function persistProject(project: Project, attachments: Asset[] = []): Promise<{
   project: Project;
   extractedAssets: Asset[];
 }> {
   const parsed = ProjectSchema.parse(project);
-  if (!hasInlineSlotImages(parsed)) {
+  if (attachments.length === 0 && !hasInlineSlotImages(parsed)) {
     await db.projects.put(parsed);
     return { project: parsed, extractedAssets: [] };
   }
 
+  const parsedAttachments = attachments.map((asset) => AssetSchema.parse(asset));
   const normalized = await db.transaction('rw', db.projects, db.assets, async () => {
+    await db.assets.bulkPut(parsedAttachments);
     const assets = await db.assets.where('projectId').equals(parsed.id).toArray();
     const result = normalizeAndExtractAssets(parsed, assets);
     await db.assets.bulkPut(result.extractedAssets);
     await db.projects.put(result.project);
     return result;
   });
-  registerAssetsInCache(normalized.extractedAssets);
+  registerAssetsInCache([...parsedAttachments, ...normalized.extractedAssets]);
   return normalized;
 }
 
-export async function saveStoredProject(project: Project): Promise<Project> {
-  const saved = await persistProject({ ...project, updatedAt: Date.now() });
+export async function saveStoredProject(project: Project, attachments?: Asset[]): Promise<Project> {
+  const saved = await persistProject({ ...project, updatedAt: Date.now() }, attachments);
   return saved.project;
 }
 
@@ -157,7 +159,10 @@ export async function deleteStoredProject(projectId: string): Promise<void> {
 export async function duplicateStoredProject(project: Project): Promise<Project> {
   const now = Date.now();
   const newProjectId = createId('proj');
-  const sourceAssets = await listProjectAssets(project.id);
+  const boardIdMap = new Map(project.boards.map((board) => [board.id, createId('board')]));
+  const sourceAssets = (await listProjectAssets(project.id)).filter(
+    (asset) => !asset.finishedBoardId || boardIdMap.has(asset.finishedBoardId),
+  );
   const assetIdMap = new Map<string, string>();
   const clonedAssets: Asset[] = sourceAssets.map((a) => {
     const nextAssetId = createId('asset');
@@ -166,18 +171,17 @@ export async function duplicateStoredProject(project: Project): Promise<Project>
       ...a,
       id: nextAssetId,
       projectId: newProjectId,
-      createdAt: now,
+      createdAt: a.finishedBoardId ? a.createdAt : now,
+      finishedBoardId: a.finishedBoardId ? boardIdMap.get(a.finishedBoardId) : undefined,
     };
   });
 
-  const boardIdMap = new Map<string, string>();
   const clonedBoards = project.boards.map((b) => {
-    const nextBoardId = createId('board');
-    boardIdMap.set(b.id, nextBoardId);
     return {
       ...b,
-      id: nextBoardId,
+      id: boardIdMap.get(b.id)!,
       projectId: newProjectId,
+      layoutReferenceAssetId: b.layoutReferenceAssetId ? assetIdMap.get(b.layoutReferenceAssetId) : undefined,
       modules: b.modules.map((m) => ({
         ...m,
         id: createId('mod'),
@@ -265,21 +269,29 @@ export async function saveImportedProjectBundle(
   const bundleParsed = ProjectExportBundleSchema.safeParse(raw);
   if (bundleParsed.success) {
     const srcProj = bundleParsed.data.project;
+    const boardIdMap = new Map(srcProj.boards.map((board) => [board.id, createId('board')]));
     const assetIdMap = new Map<string, string>();
-    const assets: Asset[] = bundleParsed.data.assets.map((a) => {
+    const sourceAssets = bundleParsed.data.assets.filter(
+      (asset) => !asset.finishedBoardId || boardIdMap.has(asset.finishedBoardId),
+    );
+    const assets: Asset[] = sourceAssets.map((a) => {
       const nextId = createId('asset');
       assetIdMap.set(a.id, nextId);
-      return { ...a, id: nextId, projectId: newProjId, createdAt: now };
+      return {
+        ...a,
+        id: nextId,
+        projectId: newProjId,
+        createdAt: a.finishedBoardId ? a.createdAt : now,
+        finishedBoardId: a.finishedBoardId ? boardIdMap.get(a.finishedBoardId) : undefined,
+      };
     });
 
-    const boardIdMap = new Map<string, string>();
     const boards = srcProj.boards.map((b) => {
-      const nextBoardId = createId('board');
-      boardIdMap.set(b.id, nextBoardId);
       return {
         ...b,
-        id: nextBoardId,
+        id: boardIdMap.get(b.id)!,
         projectId: newProjId,
+        layoutReferenceAssetId: b.layoutReferenceAssetId ? assetIdMap.get(b.layoutReferenceAssetId) : undefined,
         modules: b.modules.map((m) => ({
           ...m,
           slots: m.slots.map((s) =>

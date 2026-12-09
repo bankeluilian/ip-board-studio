@@ -20,9 +20,10 @@ import { useProjectStore } from '@/store/projectStore';
 
 interface HomePageProps {
   onOpenNewProject: () => void;
+  onStartBoard?: () => void;
 }
 
-export function HomePage({ onOpenNewProject }: HomePageProps) {
+export function HomePage({ onOpenNewProject, onStartBoard = onOpenNewProject }: HomePageProps) {
   const projects = useProjectStore((s) => s.projects);
   const openProject = useProjectStore((s) => s.openProject);
   const createFromTemplate = useProjectStore((s) => s.createFromTemplate);
@@ -75,14 +76,14 @@ export function HomePage({ onOpenNewProject }: HomePageProps) {
                 IP Board Studio — 专业模块化 IP 形象展板在线编辑器
               </h1>
               <p className="max-w-2xl text-xs leading-relaxed text-[var(--text-secondary)]">
-                面向 IP 角色设计师与文创团队的模块化排版工作台。从 8 大类可编辑 IP 模块库拖拽板块至真实毫米画布，通过屏幕像素级智能吸附完成严谨排版，一键触发 AI 内容规划与三方案自动布局，并实时编译与画布完全一致的 AI 绘图提示词及 300 DPI 印刷级导出。
+                选一个版式，带上已有角色图和文案，准备完整的 AI 生图材料。成图后上传核对，按展板尺寸导出。
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <Button size="lg" onClick={onOpenNewProject}>
+              <Button size="lg" onClick={onStartBoard}>
                 <Plus className="h-4 w-4" />
-                新建展板项目
+                开始制作展板
               </Button>
               <Button
                 variant="outline"

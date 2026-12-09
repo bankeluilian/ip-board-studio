@@ -191,8 +191,7 @@ export function AssetLibraryTab() {
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const filtered = useMemo(() => {
-    if (tagFilter === 'all') return assets;
-    return assets.filter((a) => a.category === tagFilter);
+    return assets.filter((asset) => !asset.finishedBoardId && (tagFilter === 'all' || asset.category === tagFilter));
   }, [assets, tagFilter]);
 
   const handleBatchUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {

@@ -43,6 +43,8 @@ export const BoardSchema = z.object({
   decorativeStyle: DecorativeStyleSchema.default('editorial-lines'),
   modules: z.array(ModuleInstanceSchema).default([]),
   thumbnailDataUrl: z.string().optional(),
+  layoutReferenceAssetId: z.string().optional(),
+  generationCopy: z.string().optional(),
 });
 
 export type Board = z.infer<typeof BoardSchema>;

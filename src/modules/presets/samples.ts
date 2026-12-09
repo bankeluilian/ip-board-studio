@@ -91,7 +91,7 @@ export function createEmptyProject(
     themePrompt,
     description: `${themePrompt} — 模块化 IP 展板工程文件`,
     ipProfile: {
-      characterName: name,
+      characterName: '未命名角色',
       englishName: 'ORIGINAL IP',
       identity: themePrompt,
       tagline: '以模块化规范系统化呈现 IP 设定与文创应用',
@@ -145,7 +145,7 @@ export function createProjectFromTemplate(
     themePrompt: template.description,
     description: `基于「${template.name}」创建`,
     ipProfile: {
-      characterName: projectName || '未命名角色',
+      characterName: '未命名角色',
       englishName: 'IP CHARACTER',
       identity: 'IP 形象设定',
       tagline: template.description,

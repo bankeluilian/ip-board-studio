@@ -11,6 +11,8 @@ import {
   stripBoardContentForLayout,
 } from '@/engine/promptBuilder';
 import { ensureBoardFonts } from '@/engine/fontCheck';
+import { getCharacterReference, getLayoutReference, type GenerationImage } from '@/engine/generation';
+import type { jsPDF as PdfDocument } from 'jspdf';
 import type { Board } from '@/schemas/board';
 import type { ImageSlot, ModuleInstance, SwatchSlot } from '@/schemas/module';
 import {
@@ -873,6 +875,36 @@ export function dataUrlToBlob(dataUrl: string, pngDpi?: number): Blob {
   return new Blob([pngDpi === undefined ? bytes : writePngDpi(bytes, pngDpi)], { type: mime });
 }
 
+function assetFileName(image: GenerationImage) {
+  return image.name.replace(/[\\/:*?"<>|\p{Cc}]/gu, '_').trim().replace(/\.+$/, '') || '展板图片';
+}
+
+export function downloadOriginalImage(image: GenerationImage) {
+  triggerBlobDownload(dataUrlToBlob(image.dataUrl), assetFileName(image));
+}
+
+function addFittedImage(doc: PdfDocument, image: GenerationImage, pageWidth: number, pageHeight: number, inset = 0) {
+  const scale = Math.min((pageWidth - inset * 2) / image.width, (pageHeight - inset * 2) / image.height);
+  const width = image.width * scale;
+  const height = image.height * scale;
+  const left = (pageWidth - width) / 2;
+  const top = (pageHeight - height) / 2;
+  const format = image.mimeType === 'image/jpeg' ? 'JPEG' : image.mimeType === 'image/webp' ? 'WEBP' : 'PNG';
+  doc.addImage(image.dataUrl, format, left, top, width, height);
+}
+
+export async function exportFinishedBoardPdf(board: Board, image: GenerationImage) {
+  const { jsPDF } = await import('jspdf');
+  const doc = new jsPDF({
+    orientation: board.widthMm > board.heightMm ? 'landscape' : 'portrait',
+    unit: 'mm',
+    format: [board.widthMm, board.heightMm],
+  });
+  addFittedImage(doc, image, board.widthMm, board.heightMm);
+  const name = assetFileName(image).replace(/\.[^.]+$/, '');
+  doc.save(`${name}_成品.pdf`);
+}
+
 export async function exportBoardAsPng(
   project: Project,
   board: Board,
@@ -926,6 +958,11 @@ export async function exportBoardsAsPdf(
     if (i > 0) {
       doc.addPage([w, h], w > h ? 'landscape' : 'portrait');
     }
+    const originalReference = layoutOnly ? getLayoutReference(board, assets) : undefined;
+    if (originalReference) {
+      addFittedImage(doc, originalReference, w, h, b);
+      continue;
+    }
     const imgDataUrl = await renderBoardToDataUrl(
       board,
       project.theme,
@@ -972,22 +1009,23 @@ export async function buildSeriesBatchZip(
   // and project backup, while the prompt always uses the supplied project content.
   for (let i = 0; i < boards.length; i++) {
     const board = boards[i];
-    const dataUrl = await renderBoard(
-      board,
-      project.theme,
-      dpi,
-      'image/png',
-      assets,
-      { includeBleed, layoutOnly, project },
-    );
-    const base64 = dataUrl.split(',')[1];
     const boardSlug = getDecoupledBoardSlug(project, board);
     const prefix = `${String(i + 1).padStart(2, '0')}_${boardSlug}`;
-    const pngSuffix = layoutOnly ? '版式参考' : `${dpi}dpi`;
-    zip.file(
-      layoutOnly ? `${prefix}_${pngSuffix}_${dpi}dpi.png` : `${prefix}_${pngSuffix}.png`,
-      writePngDpi(base64ToBytes(base64), dpi),
-    );
+    const originalReference = layoutOnly ? getLayoutReference(board, assets) : undefined;
+    if (originalReference) {
+      zip.file(`${prefix}_版式参考_${assetFileName(originalReference)}`, base64ToBytes(originalReference.dataUrl.split(',')[1]));
+    } else {
+      const dataUrl = await renderBoard(
+        board,
+        project.theme,
+        dpi,
+        'image/png',
+        assets,
+        { includeBleed, layoutOnly, project },
+      );
+      const pngSuffix = layoutOnly ? `版式参考_${dpi}dpi` : `${dpi}dpi`;
+      zip.file(`${prefix}_${pngSuffix}.png`, writePngDpi(base64ToBytes(dataUrl.split(',')[1]), dpi));
+    }
 
     const compiled = buildBoardPrompt(project, board, { assets });
     zip.file(`${prefix}_prompt.txt`, compiled.fullPrompt);
@@ -1008,6 +1046,51 @@ export async function buildSeriesBatchZip(
     zip,
     filename: `展板排版批量导出_${boards.length}页.zip`,
   };
+}
+
+export async function buildGenerationMaterialsZip(
+  project: Project,
+  board: Board,
+  assets: Asset[],
+  renderBoard: typeof renderBoardToDataUrl = renderBoardToDataUrl,
+) {
+  const JSZip = (await import('jszip')).default;
+  const zip = new JSZip();
+  const byId = new Map(assets.filter((asset) => asset.projectId === project.id).map((asset) => [asset.id, asset]));
+  const layoutReference = getLayoutReference(board, assets);
+  const character = getCharacterReference(project, byId);
+
+  if (layoutReference) {
+    zip.file(`版式参考图/${assetFileName(layoutReference)}`, base64ToBytes(layoutReference.dataUrl.split(',')[1]));
+  } else {
+    const png = await renderBoard(board, project.theme, board.dpi, 'image/png', assets, { layoutOnly: true, project });
+    zip.file('版式参考图/灰度排版参考.png', writePngDpi(base64ToBytes(png.split(',')[1]), board.dpi));
+  }
+
+  if (character) {
+    zip.file(`角色参考图/${assetFileName(character)}`, base64ToBytes(character.dataUrl.split(',')[1]));
+  }
+
+  const included = new Set([layoutReference?.id, character?.id]);
+  let index = 0;
+  for (const mod of board.modules) {
+    if (!mod.visible) continue;
+    for (const slot of mod.slots) {
+      if (slot.type !== 'image' || !slot.assetId || included.has(slot.assetId)) continue;
+      const asset = byId.get(slot.assetId);
+      if (!asset) continue;
+      included.add(asset.id);
+      index += 1;
+      zip.file(`已有素材/${index}/${assetFileName(asset)}`, base64ToBytes(asset.dataUrl.split(',')[1]));
+    }
+  }
+  zip.file('成品展板提示词.txt', buildBoardPrompt(project, board, { assets }).fullPrompt);
+  return zip;
+}
+
+export async function exportGenerationMaterialsZip(project: Project, board: Board, assets: Asset[]) {
+  const zip = await buildGenerationMaterialsZip(project, board, assets);
+  triggerBlobDownload(await zip.generateAsync({ type: 'blob' }), `生图材料_${getDecoupledBoardSlug(project, board)}.zip`);
 }
 
 export async function exportSeriesBatchZip(
